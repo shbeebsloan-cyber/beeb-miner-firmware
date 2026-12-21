@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#13151a">
+<title>Beeb Miner</title>
+<link rel="icon" href="{{img:shbeeb}}">
+<style>
+:root{--bg:#13151a;--card:#1b1e25;--card2:#21242c;--line:#2c303a;--line2:#3f4554;--fg:#eef0f2;--dim:#a6abb7;--acc:#ff9d2e;--accbg:#2e2417;--ok:#3ddc84;--bad:#ff7070;--warn:#ffc65c}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,'Segoe UI',Inter,Roboto,sans-serif}
+h1{font-size:1.6em;line-height:1.2;margin:0 0 4px}h2{font-size:1.1em;margin:0 0 4px}p{margin:0 0 10px}
+a{color:var(--acc)}button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.dim{color:var(--dim)}.small{font-size:.88em}
+nav{position:fixed;z-index:5;background:var(--card);border:0 solid var(--line)}
+nav a{display:flex;align-items:center;gap:12px;color:var(--dim);text-decoration:none;font-weight:600}
+nav a[aria-current]{color:var(--acc)}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.brand{display:flex;align-items:center;gap:12px}.brand img{width:40px;height:40px}.brand b{display:block;line-height:1.2}.brand span{color:var(--dim);font-size:.82em}
+main{max-width:900px;margin:0 auto;padding:20px 16px 110px}
+main>section>header{margin-bottom:18px}
+@media(max-width:799px){nav{left:0;right:0;bottom:0;border-top-width:1px;display:flex;padding-bottom:env(safe-area-inset-bottom)}nav .brand{display:none}nav a{flex:1;flex-direction:column;gap:2px;padding:9px 0 8px;font-size:.78em}}
+@media(min-width:800px){nav{left:0;top:0;bottom:0;width:220px;border-right-width:1px;padding:22px 12px}nav .brand{padding:0 8px 22px}nav a{padding:11px 12px;border-radius:10px;margin-bottom:4px}nav a:hover{background:var(--card2)}nav a[aria-current]{background:var(--accbg)}body{padding-left:220px}main{padding:32px 32px 48px}#top{display:none}}
+#top{padding:14px 16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.grid .card{margin:0;padding:14px 16px}.tile b{display:block;font-size:1.3em;line-height:1.3}
+#hero{padding:22px}
+.state{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.12em}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--dim);flex:none}
+.ok .dot{background:var(--ok)}.bad .dot{background:var(--bad)}.warn .dot{background:var(--warn)}
+.speed{display:flex;align-items:center;gap:18px;margin:18px 0 12px}.speed img{width:72px;height:72px;flex:none}
+.speed .n{font-size:2.5em;font-weight:750;line-height:1.05;letter-spacing:-.02em}.speed .n small{font-size:.45em;font-weight:600;color:var(--dim);letter-spacing:0}
+.row{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap}
+.row>div:first-child{flex:1 1 220px;min-width:0}
+.btn{display:inline-block;padding:11px 18px;border-radius:11px;border:1px solid var(--line2);background:var(--card2);color:var(--fg);font-weight:600;text-decoration:none;min-height:44px}
+.btn:hover{border-color:var(--dim)}.btn.go{background:var(--acc);border-color:var(--acc);color:#1d1204}.btn:disabled{opacity:.5;cursor:default}
+details{border-top:1px solid var(--line);padding:12px 0}details:last-child{padding-bottom:0}
+summary{cursor:pointer;font-weight:600}details p{margin:8px 0 0;color:var(--dim)}
+.list>div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line)}.list>div:first-of-type{border-top:0}
+.list span{display:block;color:var(--dim);font-size:.86em}.list b:last-child{text-align:right;white-space:nowrap}
+.opts{display:grid;gap:8px;margin-top:12px}
+.opts button{display:block;width:100%;text-align:left;padding:13px 15px;border-radius:12px;border:1px solid var(--line2);background:var(--card2)}
+.opts button[aria-pressed=true]{border-color:var(--acc);background:var(--accbg)}
+.opts b{display:flex;justify-content:space-between;gap:10px}.opts b i{font-style:normal;color:var(--acc)}.opts small{color:var(--dim);display:block}
+@media(min-width:620px){.opts.two{grid-template-columns:1fr 1fr}}
+label{display:block;font-weight:600;margin:12px 0 6px}
+input,select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line2);background:var(--bg);font-size:16px;min-height:44px}
+input[type=checkbox]{width:20px;min-height:20px;height:20px;vertical-align:middle;margin-right:8px;accent-color:var(--acc)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.msg{margin-top:10px;font-size:.92em}.msg:empty{display:none}.msg.err{color:var(--bad)}.msg.good{color:var(--ok)}
+.chart{position:relative;margin-top:12px}.chart svg{display:block;width:100%;height:190px}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:5px 9px;font-size:.84em;white-space:nowrap}
+#ask{position:fixed;inset:0;z-index:9;background:#000a;display:flex;align-items:center;justify-content:center;padding:20px}
+#ask .card{max-width:400px;margin:0}
+#win{border-color:var(--acc);background:var(--accbg)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+</style></head>
+<body>
+<div id="top" class="brand"><img src="{{img:shbeeb}}" alt=""><div><b>Beeb Miner</b><span>by Shbeeb Pool</span></div></div>
+<nav aria-label="Pages">
+ <div class="brand"><img src="{{img:shbeeb}}" alt=""><div><b>Beeb Miner</b><span>by Shbeeb Pool</span></div></div>
+ <a href="#home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+ <a href="#stats"><svg viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-7M22 20H2"/></svg>Stats</a>
+ <a href="#settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>Settings</a>
+ <a href="#help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 17v.01"/></svg>Help</a>
+</nav>
+<main>
+
+<section id="p-home">
+ <header><h1 id="hello">Your Beeb Miner</h1><div class="dim" id="helloSub">Getting the latest from your miner…</div></header>
+ <div class="card" id="win" hidden><h2>Your miner found a block!</h2><p>This is the big one. Your pool confirms the block and pays the reward to your address.</p><button class="btn go" id="winOk">Great!</button></div>
+ <div class="card" id="hero">
+  <div class="state" id="state" role="status"><i class="dot"></i><span id="stateText">Connecting…</span></div>
+  <div class="dim" id="stateMore"></div>
+  <div class="speed"><img id="coinImg" alt="" hidden><div><div class="n" id="speed">–</div><div class="dim" id="speedMore"></div><div class="dim small" id="speedWords"></div></div></div>
+  <div class="actions" id="heroBtns"><button class="btn" id="pause">Pause mining</button></div>
+ </div>
+ <div class="grid">
+  <div class="card tile"><span class="dim small">Temperature</span><b id="tTemp">–</b><span class="dim small" id="tTempMore"></span></div>
+  <div class="card tile"><span class="dim small">Electricity</span><b id="tPower">–</b><span class="dim small" id="tPowerMore"></span></div>
+  <div class="card tile"><span class="dim small">Work sent in</span><b id="tShares">–</b><span class="dim small" id="tSharesMore"></span></div>
+  <div class="card tile"><span class="dim small">Running for</span><b id="tUp">–</b><span class="dim small">since the last restart</span></div>
+ </div>
+ <div class="card row"><div class="brand"><img id="poolImg" src="{{img:shbeeb}}" alt=""><div><b id="poolName">–</b><span id="poolMore"></span></div></div><a class="btn" id="poolLink" href="https://shbeebpool.com/dashboard.html" target="_blank" rel="noopener">See your earnings</a></div>
+ <div class="card"><h2>How you get paid</h2><p class="dim" id="payText">–</p><div class="small dim" id="payAddr"></div></div>
+</section>
+
+<section id="p-stats" hidden>
+ <header><h1>Stats</h1><div class="dim">How your miner has been doing.</div></header>
+ <div class="card"><h2>Mining speed</h2><div class="dim small">Going up and down a little is normal.</div><div class="chart" id="cSpeed"></div></div>
+ <div class="card"><h2>Chip temperature</h2><div class="dim small">Flat is good. The miner slows itself down if it gets too hot.</div><div class="chart" id="cTemp"></div></div>
+ <div class="card list" id="lSpeed"><h2>Mining</h2></div>
+ <div class="card list" id="lHeat"><h2>Heat and power</h2></div>
+ <div class="card list" id="lNet"><h2>Connection</h2></div>
+</section>
+
+<section id="p-settings" hidden>
+ <header><h1>Settings</h1><div class="dim">Change one thing at a time. The miner slows down or stops by itself if it gets too hot.</div></header>
+ <div class="card row"><div><h2>What it mines</h2><div class="dim" id="sCoin">–</div></div><a class="btn" href="/beebsetup">Change coin or address</a></div>
+ <div class="card" id="speedCard" hidden><h2>Speed</h2><div class="dim">Faster means more heat, noise and electricity.</div><div class="opts" id="speeds"></div><div class="msg" id="speedMsg" role="status"></div></div>
+ <div class="card" id="fanCard"><h2>Fan</h2><div class="dim" id="fanNote"></div><div class="opts two" id="fans"></div><div class="msg" id="fanMsg" role="status"></div></div>
+ <div class="card"><h2>Little screen</h2><div class="opts two" id="screens"></div><div class="actions"><button class="btn" id="flip">Turn it upside down</button></div><div class="msg" id="screenMsg" role="status"></div></div>
+ <div class="card"><div class="row"><div><h2>WiFi</h2><div class="dim" id="sWifi">–</div></div><button class="btn" id="wifiOpen" aria-expanded="false">Change WiFi</button></div>
+  <form id="wifiForm" hidden><label for="wSsid">Network</label><select id="wSsid"></select><input id="wOther" placeholder="Network name" maxlength="32" aria-label="Network name" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-top:8px" hidden>
+   <label for="wPass">Password</label><input id="wPass" type="text" maxlength="63" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Leave empty if it has none">
+   <p class="dim small" style="margin-top:10px">Only 2.4 GHz networks work. If the miner can't join, its setup code comes back on the little screen after about a minute and you can try again.</p>
+   <button class="btn go">Save and restart</button><div class="msg" id="wifiMsg" role="status"></div></form></div>
+ <div class="card"><h2>Name</h2><form class="row" id="nameForm"><div><input id="sName" maxlength="32" aria-label="Miner name" autocapitalize="off" autocorrect="off" spellcheck="false"></div><button class="btn">Save</button></form><div class="dim small" style="margin-top:8px" id="nameHint"></div><div class="msg" id="nameMsg" role="status"></div></div>
+ <div class="card row"><div><h2>Find this miner</h2><div class="dim">Shows a message on its little screen. Handy if you have more than one.</div></div><button class="btn" id="find">Show it</button></div>
+ <div class="card row"><div><h2>Restart</h2><div class="dim">Takes about 30 seconds. Try this first if something looks wrong.</div></div><button class="btn" id="restart">Restart</button></div>
+ <div class="card"><details style="border:0;padding:0"><summary>Update the software</summary>
+  <p>Only use an update file you got from Shbeeb Pool. Keep the miner plugged in until it restarts.</p><label for="fw">Update file</label><input id="fw" type="file" accept=".bin"><div class="bar" id="fwBar" hidden><i></i></div><div class="actions"><button class="btn" id="fwGo" disabled>Install update</button></div><div class="msg" id="fwMsg" role="status"></div></details>
+  <details style="margin-top:12px"><summary>Use a different pool</summary>
+  <p>For experienced miners. Your miner then won't show up on Shbeeb Pool.</p>
+  <form id="poolForm"><label for="pUrl">Pool address</label><input id="pUrl" placeholder="pool.example.com" autocapitalize="off" autocorrect="off" spellcheck="false" required><label for="pPort">Port</label><input id="pPort" type="number" min="1" max="65535" required><label for="pUser">Username (often your coin address)</label><input id="pUser" autocapitalize="off" autocorrect="off" spellcheck="false" required><label for="pPass">Password</label><input id="pPass" value="x" autocomplete="off" autocapitalize="off"><label><input type="checkbox" id="pTls">Encrypted connection (TLS)</label><p class="small">Your Shbeeb Pool settings become the backup if they were in use.</p><button class="btn">Save and restart</button><div class="msg" id="poolMsg" role="status"></div></form></details>
+  <details style="margin-top:12px"><summary>About this miner</summary><div class="list" id="about"></div><p><a href="/api/system/logs" target="_blank">Open the log</a> if support asks for it.</p><p class="small">This software is open source. It is based on ESP-Miner by the Bitaxe open-source community, under the GNU GPL version 3, and comes with no warranty. <a href="https://github.com/shbeebsloan-cyber/beeb-miner-firmware" target="_blank" rel="noopener">Get the source code</a>.</p></details></div>
+</section>
+
+<section id="p-help" hidden>
+ <header><h1>Help</h1><div class="dim">New to mining? Start here.</div></header>
+ <div class="card"><h2>What is my miner doing?</h2>
+  <p class="dim">Coins like Bitcoin run a lottery all day. Every miner in the world guesses numbers, and whoever guesses right adds the next page (a “block”) to the coin's record book and earns new coins. Your Beeb Miner makes about two trillion guesses every second.</p>
+  <details><summary>What is a pool?</summary><p>A group of miners. Shbeeb Pool gives your miner its work, checks it, and sends rewards to your address.</p></details>
+  <details><summary>Solo or PPLNS?</summary><p><b>Solo:</b> you keep the whole reward if your miner finds a block, minus the pool fee. That is rare, and most solo miners never find one. <b>PPLNS:</b> when the group finds a block, everyone gets a share for the work they did. Smaller payments, but more of them.</p></details>
+  <details><summary>Will I make money?</summary><p>There is no promise. Solo is like a lottery ticket, and electricity costs money too. The Home page shows your real odds.</p></details></div>
+ <div class="card"><h2>Is this normal?</h2>
+  <details><summary>It is loud and warm</summary><p>Yes. The fan runs fast to keep the chip cool. For less noise, pick Quiet in <a href="#settings">Settings</a>. Keep it in open air and don't cover it.</p></details>
+  <details><summary>The speed keeps changing</summary><p>Yes. It is measured from luck-based work, so it jumps around. The average is what counts.</p></details>
+  <details><summary>I haven't been paid</summary><p>With Solo you are only paid when your own miner finds a block. With PPLNS you are paid after the group finds one. Check that your address is right in <a href="#settings">Settings</a>.</p></details></div>
+ <div class="card"><h2>Something is wrong</h2>
+  <details><summary>It says it can't reach the pool</summary><p>Check that your home internet works, then restart the miner. It keeps trying by itself.</p></details>
+  <details><summary>I changed my WiFi or password</summary><p>Leave the miner on for about a minute. Its setup code comes back on the little screen, and you can set it up again from the Shbeeb Pool app.</p></details>
+  <details><summary>It stopped to protect itself</summary><p>Unplug it, let it cool, and check that the fan spins and nothing blocks the air. If it happens again, leave it unplugged and contact us.</p></details>
+  <details><summary>Which power supply can I use?</summary><p>Only the one that came with it. A power supply with a higher voltage, such as 12 V, will destroy a 5 V miner.</p></details></div>
+ <div class="card"><h2>Words you may see</h2>
+  <details><summary>TH/s</summary><p>Terahashes per second: trillions of guesses per second. This is your mining speed.</p></details>
+  <details><summary>Share</summary><p>Proof that your miner is working. It sends these to the pool all day. A share is not a payment.</p></details>
+  <details><summary>Block</summary><p>A page in the coin's record book. Finding one earns the reward.</p></details>
+  <details><summary>Address</summary><p>Where your coins are sent, like an account number. Always copy and paste it. Never share your wallet's recovery words with anyone.</p></details></div>
+ <div class="card row"><div><h2>Still stuck?</h2><div class="dim">Find guides and ways to contact us on our website.</div></div><a class="btn" href="https://shbeebpool.com" target="_blank" rel="noopener">shbeebpool.com</a></div>
+</section>
+</main>
+<div id="ask" role="dialog" aria-modal="true" aria-labelledby="askT" hidden><div class="card"><h2 id="askT"></h2><p class="dim" id="askP"></p><div class="actions"><button class="btn go" id="askYes"></button><button class="btn" id="askNo">Cancel</button></div></div></div>
+<script>
+(function(){
+'use strict';
+var IMG={btc:'{{img:btc}}',bch:'{{img:bch}}',bc2:'{{img:bc2}}',xec:'{{img:xec}}',dgb:'{{img:dgb}}'};
+var $=function(i){return document.getElementById(i)};
+// Same port list as COINS in beebsetup.html and in main/screen.c.
+var COINS={33:['btc','Bitcoin','BTC'],35:['bch','Bitcoin Cash','BCH'],36:['bc2','Bitcoin II','BC2'],37:['xec','eCash','XEC'],38:['dgb','DigiByte','DGB']};
+var MODES={1:'Solo',2:'Relay',3:'PPLNS'};
+// Tested on the 602 board only. The fan stays on full above Quiet.
+var SPEEDS=[['Quiet',525,1150,'Cooler and less noise. Best for a bedroom or office.','about 1.1 TH/s'],
+ ['Normal',900,1200,'The best mix of speed and reliability.','about 1.8 TH/s'],
+ ['Fast',960,1225,'Runs hottest. Needs cool, open air and a 5 V, 8 A power supply.','about 1.95 TH/s']];
+var info=null,fails=0,busy=0,holdUntil=0;
+
+function text(id,t){t=String(t);var e=$(id);if(e.textContent!==t)e.textContent=t}
+function el(tag,cls,t){var e=document.createElement(tag);if(cls)e.className=cls;if(t!=null)e.textContent=t;return e}
+function num(v){return typeof v==='number'&&isFinite(v)?v:null}
+function isShbeeb(h){return /(^|\.)shbeebpool\.com$/i.test(h||'')}
+function poolOf(i){var f=i.isUsingFallbackStratum?'fallbackStratum':'stratum';return{host:String(i[f+'URL']||''),port:i[f+'Port'],user:String(i[f+'User']||'')}}
+function coinOf(p){var n=p.port>=4000?p.port-1000:p.port;if(!isShbeeb(p.host)||Math.floor(n/1000)!==3||!MODES[n%10])return null;var c=COINS[Math.floor(n/10)%100];return c?{id:c[0],name:c[1],t:c[2],mode:MODES[n%10]}:null}
+function speed(g){g=num(g);if(g===null)return['–',''];return g>=1000?[(g/1000).toFixed(2),'TH/s']:[g.toFixed(0),'GH/s']}
+function speedText(g){return speed(g).join(' ').trim()}
+function guesses(g){g=num(g);if(!g)return'';return g>=1000?(g/1000).toFixed(1)+' trillion guesses every second':(g).toFixed(0)+' billion guesses every second'}
+function big(n){n=num(n);if(n===null)return'–';var u=['','K','M','G','T','P','E'],i=0;while(n>=1000&&i<6){n/=1000;i++}return(i?n.toFixed(2):Math.round(n))+u[i]}
+function dur(s){s=num(s);if(s===null)return'–';var d=Math.floor(s/86400),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60;return d?d+(d===1?' day ':' days ')+h+' h':h?h+' h '+m+' min':m?m+' min':'just started'}
+function odds(i){var h=num(i.hashRate_1h)||num(i.hashRate),d=num(i.networkDifficulty);if(!h||!d)return null;var p=h*1e9*86400/(d*4294967296);return p>0?1/p:null}
+function round(n){if(n>=1e6)return(n/1e6).toFixed(1)+' million';if(n>=1000)return Math.round(n/100)/10+' thousand';return n<10?n.toFixed(1):String(Math.round(n))}
+function deg(v){v=num(v);return v===null||v<=0?'–':Math.round(v)+' °C'}
+
+function status(i){
+ var p=poolOf(i);
+ if(i.hardware_fault)return['bad','Your miner stopped to protect itself',i.hardware_fault+'. Unplug it, let it cool and check the fan. See Help.'];
+ if(i.overheat_mode)return['bad','Your miner got too hot','It turned itself down. Give it more air, then set the speed again in Settings.'];
+ if(i.miningPaused)return['warn','Mining is paused','Press Start mining when you are ready.'];
+ if(!i.hashRate&&i.uptimeSeconds<120)return['warn','Warming up…','This takes about a minute after it starts.'];
+ if(!i.hashRate)return['bad','Your miner can’t reach the pool','Check your internet. It keeps trying by itself.'];
+ if(i.isUsingFallbackStratum)return['ok','Your miner is working','It is using its backup connection to '+p.host+'.'];
+ return['ok','Your miner is working','Everything looks good. You don’t need to do anything.'];
+}
+function payText(i,c){
+ var o=odds(i),a=o?' Today your miner has about a 1 in '+round(o)+' chance.':'';
+ if(!c)return'You are using a different pool. It decides how and when you are paid.';
+ if(c.mode==='Solo')return'You are mining '+c.name+' solo. If your miner finds a block, you get the whole reward minus the pool fee. Until then you get nothing.'+a;
+ if(c.mode==='PPLNS')return'You are mining '+c.name+' as a group (PPLNS). When anyone in the group finds a block, you get a share for the work your miner did.';
+ return'You are mining '+c.name+' with Relay. You earn a small amount for every share, sent once you reach the payout minimum.';
+}
+function rows(id,list){
+ var box=$(id);Array.prototype.slice.call(box.querySelectorAll(':scope>div')).forEach(function(d){d.remove()});
+ list.forEach(function(r){if(!r)return;var d=el('div'),l=el('div');l.appendChild(el('b','',r[0]));if(r[2])l.appendChild(el('span','',r[2]));d.appendChild(l);d.appendChild(el('b','',r[1]));box.appendChild(d)});
+}
+function group(id,list,on,pick){
+ var box=$(id),key=JSON.stringify([list,on]);if(box.dataset.key===key)return;box.dataset.key=key;box.textContent='';
+ list.forEach(function(o,n){var b=el('button');b.type='button';b.setAttribute('aria-pressed',n===on);var t=el('b','',o[0]);if(o[2])t.appendChild(el('i','',o[2]));b.appendChild(t);if(o[1])b.appendChild(el('small','',o[1]));b.onclick=function(){if(n!==on)pick(n)};box.appendChild(b)});
+}
+
+function draw(i){
+ var p=poolOf(i),c=coinOf(p),s=status(i),sp=speed(i.hashRate_1m||i.hashRate),t=num(i.temp),dot=p.user.indexOf('.');
+ text('hello',i.hostname&&i.hostname!=='beebminer'?i.hostname:'Your Beeb Miner');text('helloSub','Here is what your miner is doing right now.');
+ $('state').className='state '+s[0];text('stateText',s[1]);text('stateMore',s[2]);
+ $('coinImg').hidden=!c;if(c&&$('coinImg').dataset.c!==c.id){$('coinImg').src=IMG[c.id];$('coinImg').dataset.c=c.id;$('coinImg').alt=c.name}
+ var n=$('speed');if(n.dataset.v!==sp.join()){n.dataset.v=sp.join();n.textContent=sp[0]+' ';n.appendChild(el('small','',sp[1]))}
+ text('speedMore',c?'Mining '+c.name+' ('+c.t+')':'');text('speedWords',guesses(i.hashRate_1m||i.hashRate));
+ text('pause',i.miningPaused?'Start mining':'Pause mining');$('pause').className=i.miningPaused?'btn go':'btn';$('pause').hidden=!!(i.hardware_fault);
+ $('win').hidden=!i.showNewBlock;
+ var hot=Math.max((t||0)-65,(num(i.vrTemp)||0)-85);
+ text('tTemp',t===null||t<=0?'–':hot>0?'Hot':hot>-6?'Warm':'Good');text('tTempMore',t>0?'Chip is '+deg(t)+(hot>0?'. Give it more air.':''):'');
+ text('tPower',num(i.power)?Math.round(i.power)+' W':'–');text('tPowerMore',num(i.power)?'about '+(i.power*24/1000).toFixed(1)+' kWh a day':'');
+ text('tShares',num(i.sharesAccepted)===null?'–':i.sharesAccepted.toLocaleString());text('tSharesMore',i.sharesRejected?i.sharesRejected.toLocaleString()+' not accepted':'all accepted');
+ text('tUp',dur(i.uptimeSeconds));
+ var sh=isShbeeb(p.host);$('poolImg').hidden=!sh;$('poolLink').hidden=!sh;text('poolName',sh?'Shbeeb Pool':p.host||'No pool set');text('poolMore',i.hashRate?'Connected':'Not connected');
+ text('payText',payText(i,c));var a=dot>0?p.user.slice(0,dot):p.user;text('payAddr',a?'Paid to: '+(a.length>24?a.slice(0,12)+'…'+a.slice(-8):a):'');
+
+ rows('lSpeed',[['Average speed, last 10 minutes',speedText(i.hashRate_10m)],['Average speed, last hour',speedText(i.hashRate_1h)],['Best guess ever',big(i.bestDiff),'Higher is better'],['Best guess needed for a block',big(i.networkDifficulty),'Beat this number and you find a block'],
+  ['Shares accepted',num(i.sharesAccepted)===null?'–':i.sharesAccepted.toLocaleString(),'Proof of work the pool counted'],['Shares not accepted',num(i.sharesRejected)===null?'–':i.sharesRejected.toLocaleString(),'A few now and then are normal'],['Chip mistakes',num(i.errorPercentage)===null?'–':i.errorPercentage.toFixed(1)+' %','Under 2 % is healthy'],num(i.blockHeight)?['Working on block',i.blockHeight.toLocaleString()]:null]);
+ rows('lHeat',[['Chip',deg(i.temp),'Slows down by itself above 69 °C'],['Power part',deg(i.vrTemp),'Feeds the chip. Slows down by itself above 85 °C'],['Fan',num(i.fanrpm)?i.fanrpm.toLocaleString()+' rpm':'–',num(i.fanspeed)===null?'':'Running at '+Math.round(i.fanspeed)+' %'],['Electricity',num(i.power)?i.power.toFixed(1)+' W':'–'],['Power supply',num(i.voltage)?(i.voltage/1000).toFixed(2)+' V':'–',i.nominalVoltage?'Should be close to '+i.nominalVoltage+' V':'']]);
+ var w=num(i.wifiRSSI);rows('lNet',[['WiFi signal',w===null||w<=-128?'–':w>-60?'Good':w>-72?'OK':'Weak',w!==null&&w<=-72?'Try moving the miner closer to your router':''],['Pool answers in',num(i.responseTime)?Math.round(i.responseTime)+' ms':'–','Under 300 is fine'],['Pool',p.host+':'+p.port],['Miner address',i.ipv4||'–','Type this in a browser to open this page']]);
+
+ text('sCoin',c?c.name+' ('+c.t+'), '+c.mode:'Using '+(p.host||'no pool'));text('sWifi',i.ssid?'Connected to '+i.ssid:'Not connected');
+ if(document.activeElement!==$('sName')&&!$('sName').dataset.edit)$('sName').value=i.hostname||'';text('nameHint',i.fullHostname?'On most phones and computers you can also open this page at http://'+i.fullHostname:'');
+ $('speedCard').hidden=i.boardVersion!=='602';
+ if(Date.now()>holdUntil){
+  var on=-1;SPEEDS.forEach(function(x,n){if(x[1]===i.frequency&&x[2]===i.coreVoltage)on=n});
+  group('speeds',SPEEDS.map(function(x){return[x[0],x[3],x[4]]}),on,pickSpeed);
+  var lock=i.boardVersion==='602'&&i.frequency>525;$('fans').hidden=lock;
+  text('fanNote',lock?'The fan stays on full at this speed to keep your miner safe. Pick Quiet for a slower fan.':'');
+  group('fans',[['Automatic','Only as fast as it needs to be'],['Full speed','Coolest, but loudest']],i.autofanspeed?0:i.manualFanSpeed>=100?1:-1,function(n){run('fanMsg',function(){return patch(n?{autofanspeed:0,manualFanSpeed:100}:{autofanspeed:1})},'Saved.')});
+  group('screens',[['Always on',''],['Off after 10 minutes','Press the button on the miner to wake it']],i.displayTimeout<0?0:i.displayTimeout===10?1:-1,function(n){run('screenMsg',function(){return patch({displayTimeout:n?10:-1})},'Saved.')});
+ }
+ rows('about',[['Model','Beeb Miner '+(i.boardVersion||'')],['Software',i.version||'–'],['Chip',i.ASICModel||'–'],['Speed setting',(i.frequency||'–')+' MHz, '+(i.coreVoltage||'–')+' mV'],['Hardware address',i.macAddr||'–'],['Last start',i.resetReason||'–']]);
+}
+
+// ---- talking to the miner
+function req(path,opt){var c=new AbortController(),t=setTimeout(function(){c.abort()},8000);opt=opt||{};opt.signal=c.signal;return fetch(path,opt).then(function(r){if(!r.ok)return r.text().then(function(x){throw new Error(x||'error '+r.status)});return r}).finally(function(){clearTimeout(t)})}
+function post(p){return req(p,{method:'POST'})}
+function patch(b){return req('/api/system',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function say(id,t,cls){var m=$(id);m.className='msg '+(cls||'');m.textContent=t}
+function run(id,job,done){if(busy)return Promise.resolve(false);busy=1;say(id,'Saving…');return job().then(function(){say(id,done,'good');return true},function(e){say(id,'That did not work: '+(e.name==='AbortError'?'the miner did not answer.':e.message),'err');return false}).then(function(ok){busy=0;holdUntil=0;load();return ok})}
+function ask(title,body,yes){var back=document.activeElement;text('askT',title);text('askP',body);text('askYes',yes);$('ask').hidden=false;$('askNo').focus();return new Promise(function(res){function end(v){$('ask').hidden=true;document.onkeydown=null;if(back)back.focus();res(v)}$('askYes').onclick=function(){end(true)};$('askNo').onclick=function(){end(false)};document.onkeydown=function(e){if(e.key==='Escape')end(false);if(e.key==='Tab'){e.preventDefault();(document.activeElement===$('askYes')?$('askNo'):$('askYes')).focus()}}})}
+
+// Going faster: fan first, then voltage, then clock. Going slower: the other way round.
+function pickSpeed(n){
+ var x=SPEEDS[n],up=x[1]>info.frequency,fast=x[1]>525;
+ (n===2?ask('Switch to Fast?','Only do this with a 5 V power supply rated for 8 A, and with the miner in cool, open air. It will be hotter than on Normal.','Switch to Fast'):Promise.resolve(true)).then(function(ok){
+  if(!ok)return;holdUntil=Date.now()+20000;
+  run('speedMsg',function(){
+   var f=function(){return patch({frequency:x[1]})},v=function(){return patch({coreVoltage:x[2]})};
+   var fan=function(){return patch(fast?{autofanspeed:0,manualFanSpeed:100}:{autofanspeed:1})};
+   return up?fan().then(function(){return wait(2000)}).then(v).then(function(){return wait(3000)}).then(f):f().then(function(){return wait(3000)}).then(v).then(fan);
+  },'Done. Your miner is now on '+x[0]+'. Give it a few minutes to settle.');
+ });
+}
+function comeBack(id,start){say(id,start);var n=0;return wait(12000).then(function again(){return req('/api/system/info').then(function(r){return r.json()}).then(function(i){if(i.uptimeSeconds>90&&n<3)throw 0;say(id,'Your miner is back.','good');load()}).catch(function(){if(++n>20){say(id,'The miner has not come back yet. Look at its little screen for help.','err');return}return wait(3000).then(again)})})}
+function restart(id){return post('/api/system/restart').catch(function(){}).then(function(){return comeBack(id,'Restarting. This takes about 30 seconds…')})}
+
+$('pause').onclick=function(){if(!info)return;var b=$('pause');b.disabled=true;post(info.miningPaused?'/api/system/resume':'/api/system/pause').catch(function(){}).then(function(){b.disabled=false;load()})};
+$('winOk').onclick=function(){post('/api/system/blockFound/dismiss').catch(function(){}).then(load)};
+$('find').onclick=function(){post('/api/system/identify').then(function(){text('find','Look at its screen');setTimeout(function(){text('find','Show it')},5000)}).catch(function(){})};
+$('restart').onclick=function(){ask('Restart your miner?','It stops mining for about 30 seconds.','Restart').then(function(y){if(y){var b=$('restart');b.disabled=true;text('restart','Restarting…');post('/api/system/restart').catch(function(){}).then(function(){return wait(30000)}).then(function(){b.disabled=false;text('restart','Restart')})}})};
+$('flip').onclick=function(){if(!info)return;run('screenMsg',function(){return patch({rotation:info.rotation===180?0:180})},'Saved. Restart the miner to see it.')};
+$('sName').oninput=function(){this.dataset.edit=1};
+$('nameForm').onsubmit=function(e){e.preventDefault();var v=$('sName').value.trim().toLowerCase();if(!/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(v)){say('nameMsg','Use only letters, numbers and dashes.','err');return}run('nameMsg',function(){return patch({hostname:v})},'Saved.').then(function(){delete $('sName').dataset.edit;$('sName').value=v})};
+$('wifiOpen').onclick=function(){var f=$('wifiForm');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)scan()};
+function scan(){var s=$('wSsid');s.textContent='';s.add(new Option('Looking for networks…',''));$('wOther').hidden=true;req('/api/system/wifi/scan').then(function(r){return r.json()}).then(function(j){var seen={};s.textContent='';(j.networks||[]).filter(function(n){return n.ssid&&!seen['$'+n.ssid]&&(seen['$'+n.ssid]=1)}).sort(function(a,b){return b.rssi-a.rssi}).forEach(function(n){s.add(new Option(n.ssid,n.ssid))})}).catch(function(){s.textContent=''}).then(function(){var o=new Option('Another network…','');o.dataset.other=1;s.add(o);s.onchange()})}
+$('wSsid').onchange=function(){var o=this.selectedOptions[0];$('wOther').hidden=!(o&&o.dataset.other)};
+$('wifiForm').onsubmit=function(e){e.preventDefault();var n=$('wOther').hidden?$('wSsid').value:$('wOther').value,p=$('wPass').value;if(!n){say('wifiMsg','Pick your network first.','err');return}if(p&&p.length<8){say('wifiMsg','WiFi passwords have at least 8 characters.','err');return}
+ run('wifiMsg',function(){return patch({ssid:n,wifiPass:p})},'Saved.').then(function(ok){if(ok){post('/api/system/restart').catch(function(){});say('wifiMsg','Saved. The miner is restarting and joining '+n+'. If this page stops working, connect your phone or computer to that network too.','good')}})};
+$('poolForm').onsubmit=function(e){e.preventDefault();var h=$('pUrl').value.trim().replace(/^[a-z+0-9]+:\/\//i,'').replace(/[:/].*$/,''),b={stratumURL:h,stratumPort:+$('pPort').value,stratumUser:$('pUser').value.trim(),stratumPassword:$('pPass').value||'x',stratumTLS:$('pTls').checked?1:0};
+ if(!/^[a-z0-9.-]+$/i.test(h)||!(b.stratumPort>0)||!b.stratumUser){say('poolMsg','Check the pool address, port and username.','err');return}
+ if(info&&isShbeeb(info.stratumURL)&&!isShbeeb(h)){b.fallbackStratumURL=info.stratumURL;b.fallbackStratumPort=info.stratumPort;b.fallbackStratumUser=info.stratumUser;b.fallbackStratumTLS=info.stratumTLS}
+ ask('Switch pools?','Your miner will send its work to '+h+'. Rewards are then up to that pool.','Switch').then(function(y){if(y)run('poolMsg',function(){return patch(b)},'Saved.').then(function(ok){if(ok)restart('poolMsg')})})};
+$('fw').onchange=function(){var f=this.files[0],go=$('fwGo');go.disabled=true;say('fwMsg','');if(!f)return;f.slice(0,64).arrayBuffer().then(function(b){b=new Uint8Array(b);
+ // An ESP32-S3 program: 0xE9 at the start, chip number 9, and the app marker 0xABCD5432 at byte 32.
+ if(b[0]!==0xE9||b[12]!==9||b[32]!==0x32||b[33]!==0x54||b[34]!==0xCD||b[35]!==0xAB||f.size<500000||f.size>4194304){say('fwMsg','This is not a Beeb Miner update file.','err');return}go.disabled=false})};
+$('fwGo').onclick=function(){var f=$('fw').files[0];if(!f||busy)return;ask('Install this update?','Mining stops for a minute or two. Do not unplug the miner until it is back.','Install').then(function(y){if(!y)return;busy=1;$('fwGo').disabled=true;var x=new XMLHttpRequest(),bar=$('fwBar');bar.hidden=false;x.open('POST','/api/system/OTA');x.setRequestHeader('Content-Type','application/octet-stream');x.upload.onprogress=function(e){if(e.lengthComputable)bar.firstChild.style.width=Math.round(e.loaded*100/e.total)+'%'};say('fwMsg','Sending the update…');
+ x.onload=function(){busy=0;if(x.status===200)comeBack('fwMsg','Installed. Restarting…').then(function(){location.reload()});else{say('fwMsg','The miner refused the file: '+(x.responseText||x.status),'err');$('fwGo').disabled=false}};x.onerror=function(){busy=0;say('fwMsg','The connection dropped. Reload this page and check the software version before you try again.','err');$('fwGo').disabled=false};x.send(f)})};
+
+// ---- charts: one line each, touch or point at them to read a moment
+function chart(id,pts,fmt,label){
+ var box=$(id);box.textContent='';if(pts.length<2){box.appendChild(el('p','dim','The chart fills in while your miner runs. Check back in a few minutes.'));return}
+ var W=Math.max(280,box.clientWidth||600),H=190,L=52,B=22,ys=pts.map(function(p){return p[1]}),lo=Math.min.apply(0,ys),hi=Math.max.apply(0,ys),pad=Math.max((hi-lo)*.25,hi*.05,1e-6);lo=Math.max(0,lo-pad);hi+=pad;
+ var t0=pts[0][0],t1=pts[pts.length-1][0],X=function(t){return L+(W-L-8)*(t-t0)/(t1-t0||1)},Y=function(v){return 8+(H-B-8)*(1-(v-lo)/(hi-lo))};
+ var ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('role','img');svg.setAttribute('aria-label',label+', now '+fmt(ys[ys.length-1]));
+ function add(n,a,t){var e=document.createElementNS(ns,n);for(var k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;svg.appendChild(e);return e}
+ [0,.5,1].forEach(function(f){var v=lo+(hi-lo)*f,y=Y(v);add('line',{x1:L,x2:W-8,y1:y,y2:y,stroke:'#2c303a'});add('text',{x:L-8,y:y+4,'text-anchor':'end','font-size':12,fill:'#a6abb7'},fmt(v,1))});
+ add('text',{x:L,y:H-4,'font-size':12,fill:'#a6abb7'},ago(t1-t0));add('text',{x:W-8,y:H-4,'text-anchor':'end','font-size':12,fill:'#a6abb7'},'now');
+ add('path',{d:pts.map(function(p,n){return(n?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)}).join(''),fill:'none',stroke:'#ff9d2e','stroke-width':2,'stroke-linejoin':'round'});
+ var c=add('line',{y1:8,y2:H-B,stroke:'#a6abb7',visibility:'hidden'}),d=add('circle',{r:4,fill:'#ff9d2e',stroke:'#1b1e25','stroke-width':2,visibility:'hidden'}),tip=el('div','tip');tip.hidden=true;box.appendChild(svg);box.appendChild(tip);
+ svg.onpointermove=svg.onpointerdown=function(e){var r=svg.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,b=pts[0];pts.forEach(function(p){if(Math.abs(X(p[0])-x)<Math.abs(X(b[0])-x))b=p});var px=X(b[0]);c.setAttribute('x1',px);c.setAttribute('x2',px);d.setAttribute('cx',px);d.setAttribute('cy',Y(b[1]));c.setAttribute('visibility','visible');d.setAttribute('visibility','visible');tip.hidden=false;tip.textContent=fmt(b[1])+' · '+(t1-b[0]<45000?'now':ago(t1-b[0]));tip.style.left=Math.min(Math.max(0,px*r.width/W-tip.offsetWidth/2),r.width-tip.offsetWidth)+'px'};
+ svg.onpointerleave=function(){c.setAttribute('visibility','hidden');d.setAttribute('visibility','hidden');tip.hidden=true};
+}
+function ago(ms){var m=Math.round(ms/60000);return m<1?'just now':m<90?m+' min ago':Math.round(m/60)+' hours ago'}
+function history(){return req('/api/system/statistics?columns=hashrate_1m,asicTemp').then(function(r){return r.json()}).then(function(j){
+ var l=j.labels||[],h=l.indexOf('hashrate_1m'),t=l.indexOf('asicTemp'),z=l.indexOf('timestamp'),s=j.statistics||[];if(h<0||t<0||z<0)return;
+ chart('cSpeed',s.filter(function(r){return r[h]>0}).map(function(r){return[r[z],r[h]/1000]}),function(v,a){return v.toFixed(2)+(a?'':' TH/s')},'Mining speed');
+ chart('cTemp',s.filter(function(r){return r[t]>0}).map(function(r){return[r[z],r[t]]}),function(v){return Math.round(v)+' °C'},'Chip temperature')}).catch(function(){})}
+
+// ---- pages
+var PAGES=['home','stats','settings','help'];
+function page(){var p=location.hash.slice(1);if(PAGES.indexOf(p)<0)p='home';PAGES.forEach(function(x){$('p-'+x).hidden=x!==p;var a=document.querySelector('nav a[href="#'+x+'"]');if(x===p)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});scrollTo(0,0);if(p==='stats')history()}
+addEventListener('hashchange',page);page();
+function load(){return req('/api/system/info').then(function(r){return r.json()}).then(function(i){info=i;fails=0;draw(i)}).catch(function(e){if(++fails<3||busy)return;$('state').className='state bad';text('stateText','Can’t reach your miner');text('stateMore','Check that it is plugged in and that you are on the same WiFi. This page keeps trying.')})}
+var ticks=0;(function loop(){(document.hidden||busy?Promise.resolve():load()).then(function(){if(!document.hidden&&++ticks%12===0&&!$('p-stats').hidden)history();setTimeout(loop,4000)})})();
+})();
+</script>
+</body></html>

@@ -69,6 +69,8 @@ static bool mdns_initialized = false;
 static bool mdns_init_in_progress = false;
 
 static const char *get_wifi_reason_string(int reason);
+static volatile bool trying = false, try_online = false;
+static volatile int try_reason = 0;
 static void wifi_softap_on(void);
 static void wifi_softap_off(void);
 
@@ -429,6 +431,11 @@ static void event_handler(void * arg, esp_event_base_t event_base, int32_t event
                 return;
             }
 
+            if (trying) { // wifi_try decides what happens next
+                try_reason = event->reason;
+                return;
+            }
+
             ESP_LOGI(TAG, "Could not connect to '%.*s' [rssi %d]: reason %d", event->ssid_len, event->ssid, event->rssi, event->reason);
             if (clients_connected_to_ap > 0) {
                 ESP_LOGI(TAG, "Client(s) connected to AP, not retrying...");
@@ -444,6 +451,7 @@ static void event_handler(void * arg, esp_event_base_t event_base, int32_t event
 
             // Wait a little
             vTaskDelay(5000 / portTICK_PERIOD_MS);
+            if (trying) return;
 
             s_retry_num++;
             ESP_LOGI(TAG, "Retrying Wi-Fi connection...");
@@ -479,6 +487,7 @@ static void event_handler(void * arg, esp_event_base_t event_base, int32_t event
 
         ESP_LOGI(TAG, "IPv4 Address: %s", GLOBAL_STATE->SYSTEM_MODULE.ip_addr_str);
         s_retry_num = 0;
+        try_online = true;
 
         if (ip_acquire_timer != NULL) {
             xTimerStop(ip_acquire_timer, 0);
@@ -707,6 +716,59 @@ esp_netif_t * wifi_init_sta(const char * wifi_ssid, const char * wifi_pass)
     ESP_LOGI(TAG, "wifi_init_sta finished.");
 
     return esp_netif_sta;
+}
+
+bool wifi_trying(void) { return trying; }
+
+int wifi_try(const char * ssid, const char * pass, int timeout_ms)
+{
+    bool had_wifi = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF") != NULL;
+    wifi_config_t before = { 0 };
+    trying = true;
+    if (had_wifi) esp_wifi_get_config(WIFI_IF_STA, &before);
+    esp_wifi_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(had_wifi ? 6000 : 500)); // a retry of the old network can be waiting for 5 seconds
+    if (!had_wifi) {
+        wifi_init_sta(ssid, pass);
+    } else {
+        wifi_config_t c = { .sta = { .threshold.authmode = pass[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN, .scan_method = WIFI_ALL_CHANNEL_SCAN, .sort_method = WIFI_CONNECT_AP_BY_SIGNAL, .pmf_cfg = { .capable = true } } };
+        memcpy(c.sta.ssid, ssid, strnlen(ssid, sizeof(c.sta.ssid)));
+        memcpy(c.sta.password, pass, strnlen(pass, sizeof(c.sta.password)));
+        for (int i = 0; i < 20 && esp_wifi_set_config(WIFI_IF_STA, &c) != ESP_OK; i++) { esp_wifi_disconnect(); vTaskDelay(pdMS_TO_TICKS(500)); }
+    }
+    int reason = -1;
+    TickType_t start = xTaskGetTickCount();
+    for (int attempt = 0; attempt < 3; attempt++) { // the first handshake can fail with the right password
+        try_reason = 0; try_online = false;
+        if (esp_wifi_connect() != ESP_OK) break;
+        while (!try_online && !try_reason && xTaskGetTickCount() - start < pdMS_TO_TICKS(timeout_ms)) vTaskDelay(pdMS_TO_TICKS(50));
+        if (try_online) return 0; // still "trying": the caller saves the settings and restarts
+        if (!try_reason) break;
+        reason = try_reason;
+        ESP_LOGW(TAG, "Try %d failed after %d ms: reason %d", attempt + 1, (int) pdTICKS_TO_MS(xTaskGetTickCount() - start), reason);
+        // The router refused the password, several times over by now. Later tries give vaguer reasons.
+        if (reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT || reason == WIFI_REASON_HANDSHAKE_TIMEOUT || reason == WIFI_REASON_AUTH_FAIL) break;
+        vTaskDelay(pdMS_TO_TICKS(300));
+    }
+    esp_wifi_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    char * saved = nvs_config_get_string(NVS_CONFIG_WIFI_SSID);
+    if (had_wifi && saved && saved[0]) { // go back to the network it had
+        esp_err_t err = ESP_FAIL;
+        for (int i = 0; i < 20 && err != ESP_OK; i++) { // refused while the last attempt is still winding down
+            err = esp_wifi_set_config(WIFI_IF_STA, &before);
+            if (err != ESP_OK) {
+                ESP_LOGW(TAG, "Old network not restored yet: %s", esp_err_to_name(err));
+                esp_wifi_disconnect();
+                vTaskDelay(pdMS_TO_TICKS(500));
+            }
+        }
+        trying = false;
+        esp_wifi_connect();
+    }
+    trying = false;
+    free(saved);
+    return reason;
 }
 
 void wifi_init(void * pvParameters)

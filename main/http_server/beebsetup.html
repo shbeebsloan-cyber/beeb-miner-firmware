@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beeb Miner setup</title>
+<link rel="icon" href="{{img:shbeeb}}">
+<style>
+:root{--bg:#13151a;--card:#1b1e25;--line:#3f4554;--fg:#eef0f2;--dim:#a6abb7;--acc:#ff9d2e;--bad:#ff7070;--ok:#3ddc84}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}.brand img{width:40px;height:40px}.brand b{display:block;line-height:1.2}.brand span{color:var(--dim);font-size:.82em}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,system-ui,sans-serif}
+main{max-width:460px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.5em;margin:0 0 4px}
+.sub{color:var(--dim);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:600;margin:12px 0 6px}
+label:first-child{margin-top:0}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#13151a;color:var(--fg);font-size:16px}
+.hint{color:var(--dim);font-size:.88em;margin-top:6px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.coins{display:grid;grid-template-columns:1fr;gap:8px}
+.coins button{display:flex;align-items:center;gap:10px;text-align:left;padding:12px;border-radius:10px;border:1px solid var(--line);background:#13151a;color:var(--fg);font-size:16px;font-weight:600}
+.coins button.on{border-color:var(--acc);background:#2e2417}
+.coins i{width:12px;height:12px;border-radius:50%;flex:none}.coins small{margin-left:auto;color:var(--dim);font-weight:400}
+.modes button{padding:12px 4px;border-radius:10px;border:1px solid var(--line);background:#13151a;color:var(--fg);font-weight:600;font-size:15px}
+.modes button.on{border-color:var(--acc);background:#2e2417;color:var(--acc)}
+.go{width:100%;padding:15px;border:0;border-radius:12px;background:var(--acc);color:#1a1205;font-weight:700;font-size:17px;margin-top:6px}
+.go:disabled{opacity:.45}
+.row{display:flex;gap:8px}.row select{flex:1}.row button{padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#13151a;color:var(--fg)}
+#msg{margin-top:14px;min-height:1.4em}
+.err{color:var(--bad)}.ok{color:var(--ok)}
+a{color:var(--acc)}
+.small{font-size:.85em;color:var(--dim);text-align:center;margin-top:22px}
+</style></head>
+<body><main>
+<div class="brand"><img src="{{img:shbeeb}}" alt=""><div><b>Beeb Miner</b><span>by Shbeeb Pool</span></div></div>
+<h1>Beeb Miner setup</h1>
+<p class="sub" id="who">Connect your miner to WiFi and to Shbeeb Pool.</p>
+
+<div id="auto" class="card" style="display:none"><div id="autoMsg">Applying the settings from shbeebpool.com...</div></div>
+
+<form id="f" style="display:none" autocomplete="off">
+ <div class="card" id="online" style="display:none"><div>WiFi: <b id="net"></b></div><div class="hint">Your miner stays on this network. Only the coin, payment and address change.</div></div>
+ <div class="card" id="wifi">
+  <label for="ssidSel">Your WiFi network</label>
+  <div class="row"><select id="ssidSel"><option value="">Scanning...</option></select><button type="button" id="rescan">&#8635;</button></div>
+  <input id="ssid" placeholder="Network name" style="display:none;margin-top:8px" maxlength="32">
+  <label for="pass">WiFi password</label>
+  <input id="pass" type="text" placeholder="Leave empty if the network is open" maxlength="63" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <div class="hint">2.4 GHz networks only. The miner can't join 5 GHz-only WiFi.</div>
+ </div>
+ <div class="card">
+  <label>What should it mine?</label>
+  <div class="coins" id="coins"></div>
+  <div class="hint" id="coinHint"></div>
+ </div>
+ <div class="card">
+  <label>How should it mine?</label>
+  <div class="modes" id="modes"></div>
+  <div class="hint" id="modeHint"></div>
+ </div>
+ <div class="card">
+  <label for="addr" id="addrLabel"></label>
+  <input id="addr" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="110">
+  <div class="hint">Use the address saved in your shbeebpool.com account so this miner shows up there. Rewards are paid to this address.</div>
+  <label for="name">Miner name</label>
+  <input id="name" maxlength="20" autocapitalize="off" spellcheck="false">
+ </div>
+ <button class="go" id="go" type="submit">Save and start mining</button>
+ <div id="msg"></div>
+</form>
+
+<p class="small"><a href="/home">Go to your miner’s home page</a></p>
+</main>
+<script>
+(function(){
+var POOL='pool.shbeebpool.com';
+var $=function(i){return document.getElementById(i)};
+// Every SHA-256 coin on the pool, with its encrypted (TLS) ports. key/script are the
+// version bytes of old-style addresses; hrp and cash are the newer styles.
+var COINS={
+ btc:{n:'Bitcoin',t:'BTC',c:'#f7931a',solo:4331,pplns:4333,relay:4332,key:0,script:5,hrp:'bc',ph:'bc1q...'},
+ bch:{n:'Bitcoin Cash',t:'BCH',c:'#0ac18e',solo:4351,pplns:4353,key:0,script:5,cash:'bitcoincash',ph:'bitcoincash:q...',h:'Copy the address from a Bitcoin Cash wallet, not a Bitcoin one.'},
+ bc2:{n:'Bitcoin II',t:'BC2',c:'#ffab2e',solo:4361,pplns:4363,key:0,script:5,hrp:'bc',ph:'bc1q...',h:'Bitcoin II addresses look exactly like Bitcoin ones. Use one from a Bitcoin II wallet.'},
+ xec:{n:'eCash',t:'XEC',c:'#2a8fe0',solo:4371,pplns:4373,key:0,script:5,cash:'ecash',ph:'ecash:q...'},
+ dgb:{n:'DigiByte',t:'DGB',c:'#3b82f0',solo:4381,pplns:4383,key:30,script:63,hrp:'dgb',ph:'dgb1q...'}
+};
+var MODES={
+ solo:['Solo','You keep the whole block if this miner finds one, minus the pool fee. If it doesn\'t, you get nothing.'],
+ pplns:['PPLNS','When anyone on PPLNS finds a block, it is split by how much recent work each miner did. Smaller payments, but more of them.'],
+ relay:['Relay','Bitcoin only. A small amount for every share, sent once you reach the payout minimum.'],
+ sell:['Sell hashrate','Lists this miner on the shbeebpool.com hashrate market. While nobody rents it, it solo-mines Bitcoin for you. Set your price on the market page once it is online.']
+};
+var code='', coin='btc', mode='solo', addrs={}, online=false;
+function modesOf(c){return c==='btc'?['solo','pplns','relay','sell']:['solo','pplns']}
+function button(box,on,html,fn){var b=document.createElement('button');b.type='button';b.className=on?'on':'';b.setAttribute('aria-pressed',on);b.innerHTML=html;b.onclick=fn;box.appendChild(b)}
+function draw(){
+ var c=COINS[coin],box=$('coins');box.innerHTML='';
+ Object.keys(COINS).forEach(function(k){button(box,k===coin,'<i style="background:'+COINS[k].c+'"></i>'+COINS[k].n+'<small>'+COINS[k].t+'</small>',function(){pick(k)})});
+ $('coinHint').textContent=c.h||'';
+ if(modesOf(coin).indexOf(mode)<0)mode='solo';
+ box=$('modes');box.innerHTML='';
+ modesOf(coin).forEach(function(m){button(box,m===mode,MODES[m][0],function(){mode=m;draw()})});
+ $('modeHint').textContent=MODES[mode][1];
+ $('addrLabel').textContent='Your '+c.n+' address';$('addr').placeholder=c.ph;
+}
+// Each coin keeps its own typed address, so switching coins can't carry one over.
+function pick(k){addrs[coin]=$('addr').value;coin=k;$('addr').value=addrs[k]||'';draw()}
+draw();
+
+// ---- address checks, including the built-in checksum that catches typos
+var B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz',B32='qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+function sha256(m){ // this page is plain http, where the browser's own crypto is switched off
+ var K=[],H=[],i,j,n=2,p;
+ function frac(x){return((x-Math.floor(x))*4294967296)|0}
+ for(;K.length<64;n++){for(p=2;p*p<=n&&n%p;p++);if(p*p>n){if(H.length<8)H.push(frac(Math.sqrt(n)));K.push(frac(Math.cbrt(n)))}}
+ var l=m.length,b=m.concat([128]);while(b.length%64!==56)b.push(0);
+ b=b.concat([0,0,0,0,(l*8)>>>24&255,(l*8)>>>16&255,(l*8)>>>8&255,(l*8)&255]);
+ function R(x,k){return x>>>k|x<<(32-k)}
+ for(i=0;i<b.length;i+=64){
+  var w=[],h=H.slice();
+  for(j=0;j<64;j++){
+   w[j]=j<16?b[i+4*j]<<24|b[i+4*j+1]<<16|b[i+4*j+2]<<8|b[i+4*j+3]:(w[j-16]+w[j-7]+(R(w[j-15],7)^R(w[j-15],18)^w[j-15]>>>3)+(R(w[j-2],17)^R(w[j-2],19)^w[j-2]>>>10))|0;
+   var x=(h[7]+(R(h[4],6)^R(h[4],11)^R(h[4],25))+(h[4]&h[5]^~h[4]&h[6])+K[j]+w[j])|0,y=((R(h[0],2)^R(h[0],13)^R(h[0],22))+(h[0]&h[1]^h[0]&h[2]^h[1]&h[2]))|0;
+   h=[(x+y)|0,h[0],h[1],h[2],(h[3]+x)|0,h[4],h[5],h[6]];
+  }
+  H=H.map(function(v,k){return(v+h[k])|0});
+ }
+ return[].concat.apply([],H.map(function(v){return[v>>>24&255,v>>>16&255,v>>>8&255,v&255]}));
+}
+function old(a,c){
+ if(!/^[1-9A-HJ-NP-Za-km-z]{25,36}$/.test(a))return false;
+ var b=[],i,j,k;
+ for(i=0;i<a.length;i++){k=B58.indexOf(a[i]);for(j=0;j<b.length;j++){k+=b[j]*58;b[j]=k&255;k>>=8}while(k){b.push(k&255);k>>=8}}
+ for(i=0;a[i]==='1';i++)b.push(0);
+ b.reverse();
+ return b.length===25&&(b[0]===c.key||b[0]===c.script)&&sha256(sha256(b.slice(0,21))).slice(0,4).join()===b.slice(21).join();
+}
+function letters(s){var d=s.split('').map(function(x){return B32.indexOf(x)});return d.indexOf(-1)<0?d:null}
+function segwit(a,h){
+ if(a!==a.toLowerCase()&&a!==a.toUpperCase())return false;
+ a=a.toLowerCase();if(a.indexOf(h+'1')!==0)return false;
+ var d=letters(a.slice(h.length+1)),G=[0x3b6a57b2,0x26508e6d,0x1ea119fa,0x3d4233dd,0x2a1462b3],c=1;
+ if(!d||!((d[0]===0&&(d.length===39||d.length===59))||(d[0]===1&&d.length===59)))return false;
+ h.split('').map(function(x){return x.charCodeAt(0)>>5}).concat([0],h.split('').map(function(x){return x.charCodeAt(0)&31}),d).forEach(function(v){
+  var t=c>>>25;c=(c&0x1ffffff)<<5^v;for(var i=0;i<5;i++)if(t>>i&1)c^=G[i]});
+ return c===(d[0]?0x2bc830a3:1);
+}
+function cash(a,p){ // 40-bit checksum, kept as a high and a low half
+ if(a!==a.toLowerCase()&&a!==a.toUpperCase())return false;
+ a=a.toLowerCase();if(a.indexOf(p+':')===0)a=a.slice(p.length+1);
+ var d=a.length===42?letters(a):null,hi=0,lo=1,G=[[0x98,0xf2bc8e61],[0x79,0xb76d99e2],[0xf3,0x3e5fb3c4],[0xae,0x2eabe2a8],[0x1e,0x4f43e470]];
+ if(!d||(d[0]!==0&&d[0]!==1))return false; // person or script address, 20 bytes
+ p.split('').map(function(x){return x.charCodeAt(0)&31}).concat([0],d).forEach(function(v){
+  var t=hi>>>3;hi=(hi&7)<<5|lo>>>27;lo=lo<<5^v;for(var i=0;i<5;i++)if(t>>i&1){hi^=G[i][0];lo^=G[i][1]}});
+ return hi===0&&(lo>>>0)===1;
+}
+function validAddr(k,a){var c=COINS[k];return old(a,c)||(c.hrp?segwit(a,c.hrp):cash(a,c.cash))}
+
+function build(o){
+ var c=COINS[o.coin],port=c[o.mode==='sell'?'solo':o.mode],fb=port===c.solo?c.pplns:c.solo; // the backup is the same coin the other way
+ var user=o.addr+(o.worker?'.'+o.worker:'');
+ var b={stratumURL:o.url||POOL,stratumPort:o.port||port,stratumUser:user,stratumPassword:o.pw||(o.mode==='sell'?'mode=sell':'x'),stratumTLS:1,
+  fallbackStratumURL:o.url||POOL,fallbackStratumPort:fb,fallbackStratumUser:user,fallbackStratumPassword:'x',fallbackStratumTLS:1};
+ if(o.ssid){b.ssid=o.ssid;b.wifiPass=o.pass}
+ if(o.worker&&/^[a-z0-9-]{1,32}$/.test(o.worker))b.hostname=o.worker;
+ return b;
+}
+// Which coin and mode a pool port belongs to.
+function byPort(n){for(var k in COINS)for(var m in MODES)if(COINS[k][m]===n)return[k,m];return null}
+function save(body,out){
+ out.className='';out.textContent='Saving...';
+ return fetch('/api/system',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+ .then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t||('save failed ('+r.status+')'))});
+  out.className='ok';
+  out.innerHTML=body.ssid?'Saved! The miner is restarting and joining <b></b>. In a minute or two it will show up in your shbeebpool.com account. You can reconnect your phone to your normal WiFi now.':'Saved! The miner is restarting with its new settings. It will show up in your shbeebpool.com account in a minute or two.';
+  if(body.ssid)out.querySelector('b').textContent=body.ssid;
+  return fetch('/api/system/restart',{method:'POST'}).catch(function(){});
+ }).catch(function(e){out.className='err';out.textContent='Could not save: '+e.message;throw e});
+}
+
+function scan(){
+ var s=$('ssidSel');s.innerHTML='<option value="">Scanning...</option>';
+ fetch('/api/system/wifi/scan').then(function(r){return r.json()}).then(function(j){
+  var seen={},nets=(j.networks||[]).filter(function(n){if(!n.ssid||seen[n.ssid])return false;seen[n.ssid]=1;return true}).sort(function(a,b){return b.rssi-a.rssi});
+  s.innerHTML='';
+  nets.forEach(function(n){var o=document.createElement('option');o.value=n.ssid;o.textContent=n.ssid+(n.authmode===0?' (open)':'');s.appendChild(o)});
+  var o=document.createElement('option');o.value='__other';o.textContent='Other network...';s.appendChild(o);
+  s.onchange();
+ }).catch(function(){s.innerHTML='<option value="__other">Type the network name</option>';s.onchange()});
+}
+$('ssidSel').onchange=function(){$('ssid').style.display=$('ssidSel').value==='__other'?'block':'none'};
+$('rescan').onclick=scan;
+
+$('f').onsubmit=function(e){
+ e.preventDefault();
+ var m=$('msg'), ssid=$('ssidSel').value==='__other'?$('ssid').value.trim():$('ssidSel').value;
+ var addr=$('addr').value.trim(), worker=$('name').value.trim().toLowerCase().replace(/[^a-z0-9-]/g,'');
+ if(!online&&!ssid){m.className='err';m.textContent='Pick your WiFi network.';return}
+ if(!validAddr(coin,addr)){m.className='err';m.textContent='That is not a valid '+COINS[coin].n+' address. Copy it again from your shbeebpool.com account or your wallet.';return}
+ $('go').disabled=true;
+ save(build({ssid:online?'':ssid,pass:$('pass').value,addr:addr,worker:worker||('beeb'+code),coin:coin,mode:mode}),m).catch(function(){$('go').disabled=false});
+};
+
+fetch('/beebsetup/info').then(function(r){return r.json()}).catch(function(){return {}}).then(function(info){
+ code=(info.code||'').toLowerCase();
+ if(code){$('who').textContent='Miner '+code.toUpperCase()+' — connect it to your WiFi and to Shbeeb Pool.';$('name').value='beeb'+code}
+ var p=new URLSearchParams(location.hash.slice(1));
+ if(p.get('ssid')&&p.get('stratumUser')){
+  // Sent here by shbeebpool.com/setup or the Shbeeb app: everything is already filled in.
+  history.replaceState(null,'',location.pathname);
+  $('auto').style.display='block';
+  var user=p.get('stratumUser'),dot=user.indexOf('.');
+  var port=parseInt(p.get('stratumPort'),10),pw=p.get('stratumPassword')||'x',is=byPort(port)||['btc','solo'];
+  coin=is[0];mode=pw.indexOf('mode=sell')>=0?'sell':is[1];
+  $('addr').value=dot>0?user.slice(0,dot):user;draw();
+  var b=build({ssid:p.get('ssid'),pass:p.get('wifiPass')||'',addr:$('addr').value,worker:dot>0?user.slice(dot+1):'',
+   coin:coin,mode:mode,url:p.get('stratumURL'),port:Number.isFinite(port)?port:0,pw:pw});
+  save(b,$('autoMsg')).catch(function(){$('f').style.display='block';scan()});
+  return;
+ }
+ if(info.apMode===false){
+  // Already on the home WiFi: start from what it mines now, and leave the WiFi alone.
+  online=true;$('wifi').style.display='none';$('online').style.display='block';$('go').textContent='Save and restart';
+  if(code)$('who').textContent='Miner '+code.toUpperCase()+' — change what it mines.';
+  fetch('/api/system/info').then(function(r){return r.json()}).then(function(i){
+   var is=byPort(i.stratumPort),u=String(i.stratumUser||''),dot=u.indexOf('.'),a=dot>0?u.slice(0,dot):u;
+   $('net').textContent=i.ssid||'';
+   if(is&&i.stratumURL===POOL){coin=is[0];mode=is[1]}
+   if(validAddr(coin,a)){$('addr').value=a;if(dot>0)$('name').value=u.slice(dot+1)}
+   draw();$('f').style.display='block';
+  }).catch(function(){$('f').style.display='block'});
+  return;
+ }
+ $('f').style.display='block';
+ scan();
+});
+})();
+</script>
+</body></html>

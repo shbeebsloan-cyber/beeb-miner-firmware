@@ -33,7 +33,7 @@
 #include "connect.h"
 #include "statistics_task.h"
 #include "theme_api.h"
-#include "axe-os/api/system/asic_settings.h"
+#include "asic_settings.h"
 #include "display.h"
 #include "mdns.h"
 #include "http_server.h"
@@ -227,7 +227,6 @@ typedef struct rest_server_context
     char scratch[SCRATCH_BUFSIZE];
 } rest_server_context_t;
 
-#define CHECK_FILE_EXTENSION(filename, ext) (strcasecmp(&filename[strlen(filename) - strlen(ext)], ext) == 0)
 
 static esp_err_t ip_in_private_range(uint32_t address) {
     uint32_t ip_address = ntohl(address);
@@ -436,30 +435,6 @@ void stop_webserver(httpd_handle_t server)
     }
 }
 
-/* Set HTTP response content type according to file extension */
-static esp_err_t set_content_type_from_file(httpd_req_t * req, const char * filepath)
-{
-    const char * type = "text/plain";
-    if (CHECK_FILE_EXTENSION(filepath, ".html")) {
-        type = "text/html";
-    } else if (CHECK_FILE_EXTENSION(filepath, ".js")) {
-        type = "application/javascript";
-    } else if (CHECK_FILE_EXTENSION(filepath, ".css")) {
-        type = "text/css";
-    } else if (CHECK_FILE_EXTENSION(filepath, ".png")) {
-        type = "image/png";
-    } else if (CHECK_FILE_EXTENSION(filepath, ".ico")) {
-        type = "image/x-icon";
-    } else if (CHECK_FILE_EXTENSION(filepath, ".svg")) {
-        type = "image/svg+xml";
-    } else if (CHECK_FILE_EXTENSION(filepath, ".pdf")) {
-        type = "application/pdf";
-    } else if (CHECK_FILE_EXTENSION(filepath, ".woff2")) {
-        type = "font/woff2";
-    }
-    return httpd_resp_set_type(req, type);
-}
-
 esp_err_t set_cors_headers(httpd_req_t * req)
 {
     esp_err_t err;
@@ -483,18 +458,68 @@ esp_err_t set_cors_headers(httpd_req_t * req)
 }
 
 /* Recovery handler */
-static esp_err_t rest_recovery_handler(httpd_req_t * req)
-{
-    if (is_network_allowed(req) != ESP_OK) {
-        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
-    }
+// Beeb Miner: minimal, self-contained WiFi-AP-mode setup page. Replaces an
+// earlier Bluetooth-based setup flow with a QR + local-web-page approach --
+// Web Bluetooth has zero support in Safari on iOS/iPadOS (a permanent
+// platform limitation, not a bug), so this needs to work over plain HTTP
+// like the rest of the AP-mode config already does.
+//
+// shbeebpool.com's /setup page (while the phone still has its own internet
+// connection) generates the real config for the logged-in user's account,
+// shows a QR code to join THIS device's own WiFi AP, then redirects the
+// phone (a normal top-level navigation, not a background request -- avoids
+// the browser mixed-content/private-network blocks a public HTTPS page
+// hitting a local http:// IP directly would hit) to this page at the
+// device's own AP IP, with the config carried in the URL FRAGMENT (never
+// sent in the request itself, so the WiFi password and stratum credentials
+// never appear in this device's own HTTP access logs).
+//
+// This page's own JS then reuses the EXISTING, already-tested /api/system
+// (PATCH) and /api/system/restart (POST) endpoints -- the exact same ones
+// the real web admin UI already uses -- rather than adding any new
+// config-writing code path here at all.
+extern const unsigned char beebsetup_html_start[] asm("_binary_beebsetup_html_gz_start");
+extern const unsigned char beebsetup_html_end[] asm("_binary_beebsetup_html_gz_end");
+extern const unsigned char site_html_start[] asm("_binary_beebsite_html_gz_start");
+extern const unsigned char site_html_end[] asm("_binary_beebsite_html_gz_end");
 
-    extern const unsigned char recovery_page_start[] asm("_binary_recovery_page_html_start");
-    extern const unsigned char recovery_page_end[] asm("_binary_recovery_page_html_end");
-    const size_t recovery_page_size = (recovery_page_end - recovery_page_start);
-    httpd_resp_send_chunk(req, (const char*)recovery_page_start, recovery_page_size);
-    httpd_resp_send_chunk(req, NULL, 0);
-    return ESP_OK;
+// Both pages are packed by http_server/site/build.py and live inside the firmware, so an update always brings both.
+static esp_err_t send_page(httpd_req_t * req, const unsigned char * start, const unsigned char * end)
+{
+    httpd_resp_set_type(req, "text/html");
+    httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
+    return httpd_resp_send(req, (const char *) start, end - start);
+}
+
+static esp_err_t beeb_setup_get_handler(httpd_req_t * req)
+{
+    return send_page(req, beebsetup_html_start, beebsetup_html_end);
+}
+
+// The 4-character code printed on the miner's screen (tail of the
+// "Bitaxe_XXXX" setup WiFi name), so the setup page can name the miner
+// beebXXXX the same way shbeebpool.com/setup and the Shbeeb app do.
+static esp_err_t beeb_setup_info_handler(httpd_req_t * req)
+{
+    const char * ap = GLOBAL_STATE->SYSTEM_MODULE.ap_ssid;
+    size_t n = strlen(ap);
+    const char * code = n >= 4 ? ap + n - 4 : ap;
+    char body[96];
+    snprintf(body, sizeof(body), "{\"code\":\"%s\",\"apSSID\":\"%s\",\"apMode\":%s}",
+             code, ap, GLOBAL_STATE->SYSTEM_MODULE.ap_enabled ? "true" : "false");
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, body, HTTPD_RESP_USE_STRLEN);
+}
+
+// While the setup WiFi is on, phones probing for a captive portal (iOS
+// /hotspot-detect.html, Android /generate_204, ...) land on the Beeb setup
+// page instead of the full dashboard.
+static const char * captive_target(void)
+{
+    return GLOBAL_STATE->SYSTEM_MODULE.ap_enabled ? "/beebsetup" : "/";
 }
 
 /* Send a 404 as JSON for unhandled api routes */
@@ -524,79 +549,21 @@ static esp_err_t rest_api_common_handler(httpd_req_t * req)
     return res;
 }
 
-static bool file_exists(const char *path) {
-    struct stat buffer;
-    return (stat(path, &buffer) == 0);
-}
+// "/" is the miner's own site ("/home" too, for when "/" leads to the setup page). Anything else goes to
+// the page that fits, which is also how phones find the setup page by themselves on the setup WiFi.
+esp_err_t http_404_error_handler(httpd_req_t * req, httpd_err_code_t err);
 
-/* Send HTTP response with the contents of the requested file */
-static esp_err_t rest_common_get_handler(httpd_req_t * req)
+static esp_err_t site_get_handler(httpd_req_t * req)
 {
-    char filepath[FILE_PATH_MAX];
-    char gz_file[FILE_PATH_MAX];
-    uint8_t filePathLength = sizeof(filepath);
-
-    rest_server_context_t * rest_context = (rest_server_context_t *) req->user_ctx;
-    strlcpy(filepath, rest_context->base_path, filePathLength);
-    if (req->uri[strlen(req->uri) - 1] == '/') {
-        strlcat(filepath, "/index.html", filePathLength);
-    } else {
-        strlcat(filepath, req->uri, filePathLength);
-    }
-    set_content_type_from_file(req, filepath);
-
-    strlcpy(gz_file, filepath, filePathLength);
-    strlcat(gz_file, ".gz", filePathLength);
-
-    bool serve_gz = file_exists(gz_file);
-    const char *file_to_open = serve_gz ? gz_file : filepath;
-
-    int fd = open(file_to_open, O_RDONLY, 0);
-    if (fd == -1) {
-        // Set status
-        httpd_resp_set_status(req, "302 Temporary Redirect");
-        // Redirect to the "/" root directory
-        httpd_resp_set_hdr(req, "Location", "/");
-        // iOS requires content in the response to detect a captive portal, simply redirecting is not sufficient.
-        httpd_resp_send(req, "Redirect to the captive portal", HTTPD_RESP_USE_STRLEN);
-
-        ESP_LOGI(TAG, "Redirecting to root");
-        return ESP_OK;
-    }
-    if (req->uri[strlen(req->uri) - 1] != '/') {
-        httpd_resp_set_hdr(req, "Cache-Control", "max-age=2592000");
-    }
-
-    if (serve_gz) {
-        httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
-    }
-
-    char * chunk = rest_context->scratch;
-    ssize_t read_bytes;
-    do {
-        /* Read file in chunks into the scratch buffer */
-        read_bytes = read(fd, chunk, SCRATCH_BUFSIZE);
-        if (read_bytes == -1) {
-            ESP_LOGE(TAG, "Failed to read file : %s", file_to_open);
-        } else if (read_bytes > 0) {
-            /* Send the buffer contents as HTTP response chunk */
-            if (httpd_resp_send_chunk(req, chunk, read_bytes) != ESP_OK) {
-                close(fd);
-                ESP_LOGE(TAG, "File sending failed!");
-                /* Abort sending file */
-                httpd_resp_sendstr_chunk(req, NULL);
-                /* Respond with 500 Internal Server Error */
-                httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to send file");
-                return ESP_OK;
-            }
+    size_t len = strcspn(req->uri, "?");
+    bool root = len == 1, home = len == 5 && strncmp(req->uri, "/home", 5) == 0;
+    if (home || (root && !GLOBAL_STATE->SYSTEM_MODULE.ap_enabled)) {
+        if (is_network_allowed(req) != ESP_OK) {
+            return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
         }
-    } while (read_bytes > 0);
-    /* Close file after sending complete */
-    close(fd);
-    ESP_LOGI(TAG, "File sending complete");
-    /* Respond with an empty chunk to signal HTTP response completion */
-    httpd_resp_send_chunk(req, NULL, 0);
-    return ESP_OK;
+        return send_page(req, site_html_start, site_html_end);
+    }
+    return http_404_error_handler(req, HTTPD_404_NOT_FOUND);
 }
 
 static esp_err_t handle_options_request(httpd_req_t * req)
@@ -1236,87 +1203,6 @@ static esp_err_t GET_scoreboard(httpd_req_t * req)
     return res;
 }
 
-esp_err_t POST_WWW_update(httpd_req_t * req)
-{
-    if (is_network_allowed(req) != ESP_OK) {
-        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
-    }
-
-    wifi_mode_t mode;
-    esp_wifi_get_mode(&mode);
-    if (mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA)
-    {
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Not allowed in AP mode");
-        return ESP_OK;
-    }
-
-    GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update = true;
-    snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_filename, 20, "www.bin");
-    snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Starting...");
-
-    char buf[1000];
-    int remaining = req->content_len;
-
-    const esp_partition_t * www_partition =
-        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "www");
-    if (www_partition == NULL) {
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "WWW partition not found");
-        return ESP_OK;
-    }
-
-    // Don't attempt to write more than what can be stored in the partition
-    if (remaining > www_partition->size) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "File provided is too large for device");
-        return ESP_OK;
-    }
-
-    // Erase the entire www partition before writing, in chunks to prevent WDT timeout
-    size_t erase_size = 65536; // 64KB chunks
-    for (size_t offset = 0; offset < www_partition->size; offset += erase_size) {
-        size_t size_to_erase = MIN(erase_size, www_partition->size - offset);
-        ESP_ERROR_CHECK(esp_partition_erase_range(www_partition, offset, size_to_erase));
-        vTaskDelay(10 / portTICK_PERIOD_MS);
-    }
-
-    int chunks = 0;
-    while (remaining > 0) {
-        int recv_len = httpd_req_recv(req, buf, MIN(remaining, sizeof(buf)));
-
-        if (recv_len == HTTPD_SOCK_ERR_TIMEOUT) {
-            continue;
-        } else if (recv_len <= 0) {
-            snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Protocol Error");
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Protocol Error");
-            return ESP_OK;
-        }
-
-        if (esp_partition_write(www_partition, www_partition->size - remaining, (const void *) buf, recv_len) != ESP_OK) {
-            snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Write Error");
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Write Error");
-            return ESP_OK;
-        }
-
-
-        uint8_t percentage = 100 - ((remaining * 100 / req->content_len));
-        snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Working (%d%%)", percentage);
-
-        remaining -= recv_len;
-
-        chunks++;
-        if (chunks % 16 == 0) {
-            vTaskDelay(10 / portTICK_PERIOD_MS);
-        }
-    }
-    httpd_resp_set_type(req, "text/plain");
-    httpd_resp_sendstr(req, "WWW update complete\n");
-
-    snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Finished...");
-    vTaskDelay(1000 / portTICK_PERIOD_MS);
-    GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update = false;
-
-    return ESP_OK;
-}
-
 /*
  * Handle OTA file upload
  */
@@ -1404,11 +1290,11 @@ esp_err_t http_404_error_handler(httpd_req_t * req, httpd_err_code_t err)
     // Set status
     httpd_resp_set_status(req, "302 Temporary Redirect");
     // Redirect to the "/" root directory
-    httpd_resp_set_hdr(req, "Location", "/");
+    httpd_resp_set_hdr(req, "Location", captive_target());
     // iOS requires content in the response to detect a captive portal, simply redirecting is not sufficient.
     httpd_resp_send(req, "Redirect to the captive portal", HTTPD_RESP_USE_STRLEN);
 
-    ESP_LOGI(TAG, "Redirecting to root");
+    ESP_LOGI(TAG, "Redirecting to %s", captive_target());
     return ESP_OK;
 }
 
@@ -1447,13 +1333,22 @@ esp_err_t start_rest_server(void * pvParameters)
     };
     httpd_register_uri_handler(server, &api_options_uri);
 
-    httpd_uri_t recovery_explicit_get_uri = {
-        .uri = "/recovery", 
-        .method = HTTP_GET, 
-        .handler = rest_recovery_handler, 
+    httpd_uri_t beeb_setup_get_uri = {
+        .uri = "/beebsetup",
+        .method = HTTP_GET,
+        .handler = beeb_setup_get_handler,
         .user_ctx = rest_context
     };
-    httpd_register_uri_handler(server, &recovery_explicit_get_uri);
+    httpd_register_uri_handler(server, &beeb_setup_get_uri);
+
+    httpd_uri_t beeb_setup_info_uri = {
+        .uri = "/beebsetup/info",
+        .method = HTTP_GET,
+        .handler = beeb_setup_info_handler,
+        .user_ctx = rest_context
+    };
+    httpd_register_uri_handler(server, &beeb_setup_info_uri);
+
     
     // Register theme API endpoints
     ESP_ERROR_CHECK(register_theme_api_endpoints(server, rest_context));
@@ -1565,14 +1460,6 @@ esp_err_t start_rest_server(void * pvParameters)
     };
     httpd_register_uri_handler(server, &update_post_ota_firmware);
 
-    httpd_uri_t update_post_ota_www = {
-        .uri = "/api/system/OTAWWW", 
-        .method = HTTP_POST, 
-        .handler = POST_WWW_update, 
-        .user_ctx = NULL
-    };
-    httpd_register_uri_handler(server, &update_post_ota_www);
-
     httpd_uri_t ws = {
         .uri = "/api/ws", 
         .method = HTTP_GET, 
@@ -1591,31 +1478,21 @@ esp_err_t start_rest_server(void * pvParameters)
     };
     httpd_register_uri_handler(server, &ws_live);
 
-    if (!GLOBAL_STATE->filesystem_is_available) {
-        /* Make default route serve Recovery */
-        httpd_uri_t recovery_implicit_get_uri = {
-            .uri = "/*", .method = HTTP_GET, 
-            .handler = rest_recovery_handler, 
-            .user_ctx = rest_context
-        };
-        httpd_register_uri_handler(server, &recovery_implicit_get_uri);
-    } else {
-        httpd_uri_t api_common_uri = {
-            .uri = "/api/*",
-            .method = HTTP_ANY,
-            .handler = rest_api_common_handler,
-            .user_ctx = rest_context
-        };
-        httpd_register_uri_handler(server, &api_common_uri);
-        /* URI handler for getting web server files */
-        httpd_uri_t common_get_uri = {
-            .uri = "/*", 
-            .method = HTTP_GET, 
-            .handler = rest_common_get_handler, 
-            .user_ctx = rest_context
-        };
-        httpd_register_uri_handler(server, &common_get_uri);
-    }
+    httpd_uri_t api_common_uri = {
+        .uri = "/api/*",
+        .method = HTTP_ANY,
+        .handler = rest_api_common_handler,
+        .user_ctx = rest_context
+    };
+    httpd_register_uri_handler(server, &api_common_uri);
+
+    httpd_uri_t site_get_uri = {
+        .uri = "/*",
+        .method = HTTP_GET,
+        .handler = site_get_handler,
+        .user_ctx = NULL
+    };
+    httpd_register_uri_handler(server, &site_get_uri);
 
     httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, http_404_error_handler);
 

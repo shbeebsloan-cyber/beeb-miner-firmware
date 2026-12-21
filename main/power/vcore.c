@@ -8,6 +8,7 @@
 #include "adc.h"
 #include "driver/gpio.h"
 #include "vcore.h"
+#include "beeb_guard.h"
 
 #define GPIO_ASIC_ENABLE CONFIG_GPIO_ASIC_ENABLE
 #define GPIO_PLUG_SENSE CONFIG_GPIO_PLUG_SENSE
@@ -68,7 +69,8 @@ static TPS546_CONFIG get_tps546_config(const FamilyConfig * family)
         config.TPS546_INIT_VIN_OV_FAULT_LIMIT = 6.5;
         config.TPS546_INIT_SCALE_LOOP = 0.25;
         config.TPS546_INIT_VOUT_MIN = 1;
-        config.TPS546_INIT_VOUT_MAX = 2;
+        // Gamma: the regulator itself refuses more than the BM1370 can take.
+        config.TPS546_INIT_VOUT_MAX = family->id == GAMMA ? BEEB_MAX_CORE_MV / 1000.0f + 0.01f : 2;
         config.TPS546_INIT_VOUT_COMMAND = 1.2;
         config.TPS546_INIT_IOUT_OC_WARN_LIMIT = 25.00;
         config.TPS546_INIT_IOUT_OC_FAULT_LIMIT = 30.00;
@@ -118,6 +120,12 @@ esp_err_t VCORE_init(GlobalState * GLOBAL_STATE)
 
 esp_err_t VCORE_set_voltage(GlobalState * GLOBAL_STATE, float core_voltage)
 {
+    // Last stop for every path that sets the voltage.
+    if (GLOBAL_STATE->DEVICE_CONFIG.family.asic.id == BM1370 && core_voltage != 0.0f && !(core_voltage <= BEEB_MAX_CORE_MV / 1000.0f)) {
+        ESP_LOGE(TAG, "Refusing %.3fV, using %.3fV", core_voltage, BEEB_MAX_CORE_MV / 1000.0f);
+        core_voltage = BEEB_MAX_CORE_MV / 1000.0f;
+    }
+
     ESP_LOGI(TAG, "Set ASIC voltage = %.3fV", core_voltage);
 
     // Enable/disable the ASIC power enable GPIO before touching the regulator

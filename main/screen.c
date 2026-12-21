@@ -1,4 +1,7 @@
 #include <string.h>
+#include <strings.h>
+#include <stdio.h>
+#include "beeb_ble.h"
 #include "esp_log.h"
 #include "esp_err.h"
 #include "esp_check.h"
@@ -20,6 +23,8 @@ typedef enum {
     SCR_CONNECTION,
     SCR_BITAXE_LOGO,
     SCR_OSMU_LOGO,
+    SCR_COIN,
+    SCR_POOL,
     SCR_URLS,
     SCR_STATS,
     SCR_MINING,
@@ -30,14 +35,30 @@ typedef enum {
 #define SCREEN_UPDATE_MS 500
 #define BUTTON_WAKE_MS 5000
 
-#define SCR_CAROUSEL_START SCR_URLS
+#define SCR_CAROUSEL_START SCR_COIN
 
 extern const lv_img_dsc_t bitaxe_logo;
 extern const lv_img_dsc_t osmu_logo;
 extern const lv_img_dsc_t identify_text;
+extern const lv_img_dsc_t beeb_logo_btc, beeb_logo_bch, beeb_logo_bc2, beeb_logo_xec, beeb_logo_dgb, beeb_logo_shbeeb;
+
+typedef struct {
+    uint8_t ports; // 35 = ports 3351-3353, and 4351-4353 with TLS
+    const char * name, * ticker;
+    const lv_img_dsc_t * logo;
+} coin_t;
+
+// On Shbeeb Pool the port decides the coin. Same list as COINS in http_server/beebsetup.html.
+static const coin_t COINS[] = {
+    {33, "Bitcoin", "BTC", &beeb_logo_btc},
+    {35, "Bitcoin Cash", "BCH", &beeb_logo_bch},
+    {36, "Bitcoin II", "BC2", &beeb_logo_bc2},
+    {37, "eCash", "XEC", &beeb_logo_xec},
+    {38, "DigiByte", "DGB", &beeb_logo_dgb},
+};
 
 static lv_obj_t * screens[MAX_SCREENS];
-static int delays_ms[MAX_SCREENS] = {0, 0, 0, 0, 0, 1000, 3000, 3000, 10000, 10000, 10000, 10000};
+static int delays_ms[MAX_SCREENS] = {0, 0, 0, 0, 0, 1000, 3000, 3000, 10000, 10000, 10000, 10000, 10000, 10000};
 
 static int current_screen_time_ms;
 static int current_screen_delay_ms;
@@ -64,6 +85,12 @@ static lv_obj_t *firmware_update_scr_filename_label;
 static lv_obj_t *firmware_update_scr_status_label;
 
 static lv_obj_t *connection_wifi_status_label;
+
+static const coin_t * current_coin; // NULL on any other pool, where the coin is not known
+static bool on_shbeeb_pool;
+static lv_obj_t *coin_logo_image;
+static lv_obj_t *coin_name_label;
+static lv_obj_t *coin_hashrate_label;
 
 static lv_obj_t *urls_ip_addr_label;
 static lv_obj_t *urls_mining_url_label;
@@ -169,7 +196,13 @@ static lv_obj_t * create_scr_asic_status() {
     return scr;
 }
 
-static lv_obj_t * create_screen_with_qr(const char * ap_ssid, int expected_lines, lv_obj_t ** out_text_cont) {
+// code_out (may be NULL) receives the device's 4-char short code (the tail
+// of ap_ssid, e.g. "Bitaxe_EA60" -> "EA60") so callers can put
+// "shbeebpool.com/c/<code>" in their own labels instead of an AP name --
+// the QR itself encodes that same URL, matching the scan-to-configure flow
+// (see create_scr_beeb_setup's comment for why this replaced the old
+// WIFI:S:...;; join-string QR).
+static lv_obj_t * create_screen_with_qr(const char * ap_ssid, int expected_lines, lv_obj_t ** out_text_cont, char * code_out, size_t code_out_size) {
     lv_obj_t * scr = lv_obj_create(NULL);
     lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(scr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -184,37 +217,50 @@ static lv_obj_t * create_screen_with_qr(const char * ap_ssid, int expected_lines
     // Give text a bit more space on larger displays
     if (screen_lines > expected_lines) lv_obj_set_style_pad_row(text_cont, 1, LV_PART_MAIN);
 
+    const char * code = ap_ssid;
+    size_t ap_len = strlen(ap_ssid);
+    if (ap_len >= 4) code = ap_ssid + (ap_len - 4);
+    if (code_out && code_out_size > 0) {
+        strncpy(code_out, code, code_out_size - 1);
+        code_out[code_out_size - 1] = '\0';
+    }
+
     lv_obj_t * qr = lv_qrcode_create(scr);
-    lv_qrcode_set_size(qr, 32);
+    // Must fit the screen: at 40 a 32-line screen cut off its top and bottom and it could not be scanned.
+    lv_qrcode_set_size(qr, LV_MIN(LV_HOR_RES / 2, LV_VER_RES));
     lv_qrcode_set_dark_color(qr, lv_color_black());
     lv_qrcode_set_light_color(qr, lv_color_white());
 
     char data[64];
-    snprintf(data, sizeof(data), "WIFI:S:%s;;", ap_ssid);
+    // The part after # never leaves the phone that scans it: it lets the app set this miner up over Bluetooth.
+    snprintf(data, sizeof(data), "https://shbeebpool.com/c/%s#%s", code, beeb_ble_secret());
     lv_qrcode_update(qr, data, strlen(data));
 
     *out_text_cont = text_cont;
     return scr;
 }
 
-static lv_obj_t * create_scr_welcome(const char * ap_ssid) {
+// Beeb Miner: setup screen of a miner without WiFi. The QR code and the text next to it say the same
+// thing: which miner this is, and the secret that lets the app set it up over Bluetooth.
+static lv_obj_t * create_scr_beeb_setup(const char * ap_ssid) {
     lv_obj_t * text_cont;
-    lv_obj_t * scr = create_screen_with_qr(ap_ssid, 3, &text_cont);
+    char code[5];
+    lv_obj_t * scr = create_screen_with_qr(ap_ssid, 4, &text_cont, code, sizeof(code));
 
     lv_obj_t *label1 = lv_label_create(text_cont);
     lv_obj_set_width(label1, lv_pct(100));
     lv_obj_set_style_anim_duration(label1, 15000, LV_PART_MAIN);
     lv_label_set_long_mode(label1, LV_LABEL_LONG_SCROLL_CIRCULAR);
-    lv_label_set_text(label1, "Welcome to your new Bitaxe! Connect to the configuration Wi-Fi and connect the Bitaxe to your network.");
+    lv_label_set_text(label1, "Scan in the Shbeeb Pool app, or type this code:");
 
-    // add a bit of padding, it looks nicer this way
     lv_obj_set_style_pad_bottom(label1, 4, LV_PART_MAIN);
 
+    // 14 letters are wider than the space next to the QR code, so two lines.
     lv_obj_t *label2 = lv_label_create(text_cont);
-    lv_label_set_text(label2, "Setup Wi-Fi:");
+    lv_label_set_text(label2, code);
 
     lv_obj_t *label3 = lv_label_create(text_cont);
-    lv_label_set_text(label3, ap_ssid);
+    lv_label_set_text(label3, beeb_ble_secret());
 
     return scr;
 }
@@ -235,7 +281,8 @@ static lv_obj_t * create_scr_firmware() {
 
 static lv_obj_t * create_scr_connection(const char * ssid, const char * ap_ssid) {
     lv_obj_t * text_cont;
-    lv_obj_t * scr = create_screen_with_qr(ap_ssid, 4, &text_cont);
+    char code[5];
+    lv_obj_t * scr = create_screen_with_qr(ap_ssid, 4, &text_cont, code, sizeof(code));
 
     lv_obj_t *label1 = lv_label_create(text_cont);
     lv_obj_set_width(label1, lv_pct(100));
@@ -247,10 +294,10 @@ static lv_obj_t * create_scr_connection(const char * ssid, const char * ap_ssid)
     lv_label_set_long_mode(connection_wifi_status_label, LV_LABEL_LONG_SCROLL_CIRCULAR);
 
     lv_obj_t *label3 = lv_label_create(text_cont);
-    lv_label_set_text(label3, "Setup Wi-Fi:");
+    lv_label_set_text(label3, code); // Bluetooth setup comes on after a minute without WiFi
 
     lv_obj_t *label4 = lv_label_create(text_cont);
-    lv_label_set_text(label4, ap_ssid);
+    lv_label_set_text(label4, beeb_ble_secret());
 
     return scr;
 }
@@ -280,6 +327,68 @@ static lv_obj_t * create_scr_osmu_logo() {
     lv_img_set_src(img, &osmu_logo);
     lv_obj_align(img, LV_ALIGN_CENTER, 0, 0);
 
+    return scr;
+}
+
+static bool is_shbeeb_pool(const char * host)
+{
+    static const char domain[] = "shbeebpool.com";
+    size_t len = host ? strlen(host) : 0, n = sizeof(domain) - 1;
+    return len >= n && strcasecmp(host + len - n, domain) == 0 && (len == n || host[len - n - 1] == '.');
+}
+
+static const coin_t * find_coin(const char * host, uint16_t port)
+{
+    if (!is_shbeeb_pool(host)) return NULL;
+    if (port >= 4000) port -= 1000;
+    if (port / 1000 != 3 || port % 10 < 1 || port % 10 > 3) return NULL;
+    for (size_t i = 0; i < sizeof(COINS) / sizeof(COINS[0]); i++) {
+        if (port / 10 % 100 == COINS[i].ports) return &COINS[i];
+    }
+    return NULL;
+}
+
+// A 32x32 symbol on the left, lines of text next to it.
+static lv_obj_t * create_logo_screen(const lv_img_dsc_t * logo, lv_obj_t ** out_logo, lv_obj_t ** out_text)
+{
+    lv_obj_t * scr = lv_obj_create(NULL);
+    lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(scr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(scr, 6, LV_PART_MAIN);
+
+    lv_obj_t * img = lv_img_create(scr);
+    lv_img_set_src(img, logo);
+    if (out_logo) *out_logo = img;
+
+    lv_obj_t * text = lv_obj_create(scr);
+    lv_obj_set_flex_flow(text, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(text, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_flex_grow(text, 1);
+    lv_obj_set_height(text, LV_VER_RES);
+    lv_obj_set_style_pad_row(text, 3, LV_PART_MAIN);
+    *out_text = text;
+    return scr;
+}
+
+static lv_obj_t * create_scr_coin()
+{
+    lv_obj_t * text;
+    lv_obj_t * scr = create_logo_screen(&beeb_logo_btc, &coin_logo_image, &text);
+    lv_label_set_text(lv_label_create(text), "Mining");
+    coin_name_label = lv_label_create(text);
+    lv_label_set_text(coin_name_label, "");
+    coin_hashrate_label = lv_label_create(text);
+    lv_label_set_text(coin_hashrate_label, "");
+    return scr;
+}
+
+static lv_obj_t * create_scr_pool()
+{
+    lv_obj_t * text;
+    lv_obj_t * scr = create_logo_screen(&beeb_logo_shbeeb, NULL, &text);
+    lv_label_set_text(lv_label_create(text), "Pool");
+    lv_label_set_text(lv_label_create(text), "Shbeeb Pool");
+    lv_label_set_text(lv_label_create(text), "shbeebpool.com");
     return scr;
 }
 
@@ -409,7 +518,7 @@ void screen_next()
             next_scr = SCR_CAROUSEL_START;
         }
 
-    } while (!screen_show(next_scr));
+    } while ((next_scr == SCR_COIN && !current_coin) || (next_scr == SCR_POOL && !on_shbeeb_pool) || !screen_show(next_scr));
 }
 
 static void screen_update_cb(lv_timer_t * timer)
@@ -520,6 +629,25 @@ static void screen_update_cb(lv_timer_t * timer)
     char *pool_url = module->is_using_fallback ? module->fallback_pool_url : module->pool_url;
     if (strcmp(lv_label_get_text(urls_mining_url_label), pool_url) != 0) {
         lv_label_set_text(urls_mining_url_label, pool_url);
+    }
+
+    on_shbeeb_pool = is_shbeeb_pool(pool_url);
+    const coin_t * coin = find_coin(pool_url, module->is_using_fallback ? module->fallback_pool_port : module->pool_port);
+    if (coin != current_coin) {
+        current_coin = coin;
+        if (coin) {
+            lv_img_set_src(coin_logo_image, coin->logo);
+            lv_label_set_text(coin_name_label, coin->name);
+        }
+    }
+    if (coin) {
+        char line[24];
+        if (module->mining_paused || module->current_hashrate <= 0) {
+            snprintf(line, sizeof(line), "%s", coin->ticker);
+        } else {
+            snprintf(line, sizeof(line), "%s %.2f TH/s", coin->ticker, module->current_hashrate / 1000.0f);
+        }
+        if (strcmp(lv_label_get_text(coin_hashrate_label), line) != 0) lv_label_set_text(coin_hashrate_label, line);
     }
 
     if (strcmp(lv_label_get_text(urls_ip_addr_label), module->ip_addr_str) != 0) {
@@ -642,7 +770,8 @@ static void screen_update_cb(lv_timer_t * timer)
         return;
     }
 
-    if (current_screen_time_ms <= current_screen_delay_ms) {
+    bool stale = (current_screen == SCR_COIN && !current_coin) || (current_screen == SCR_POOL && !on_shbeeb_pool);
+    if (current_screen_time_ms <= current_screen_delay_ms && !stale) {
         return;
     }
 
@@ -701,11 +830,13 @@ esp_err_t screen_start(void * pvParameters)
             screens[SCR_SELF_TEST] = create_scr_self_test();
             screens[SCR_OVERHEAT] = create_scr_overheat();
             screens[SCR_ASIC_STATUS] = create_scr_asic_status();
-            screens[SCR_WELCOME] = create_scr_welcome(SYSTEM_MODULE->ap_ssid);
+            screens[SCR_WELCOME] = create_scr_beeb_setup(SYSTEM_MODULE->ap_ssid);
             screens[SCR_FIRMWARE] = create_scr_firmware();
             screens[SCR_CONNECTION] = create_scr_connection(SYSTEM_MODULE->ssid, SYSTEM_MODULE->ap_ssid);
             screens[SCR_BITAXE_LOGO] = create_scr_bitaxe_logo(GLOBAL_STATE->DEVICE_CONFIG.family.name, GLOBAL_STATE->DEVICE_CONFIG.board_version);
             screens[SCR_OSMU_LOGO] = create_scr_osmu_logo();
+            screens[SCR_COIN] = create_scr_coin();
+            screens[SCR_POOL] = create_scr_pool();
             screens[SCR_URLS] = create_scr_urls();
             screens[SCR_STATS] = create_scr_stats();
             screens[SCR_MINING] = create_scr_mining();

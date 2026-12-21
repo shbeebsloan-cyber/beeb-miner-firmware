@@ -23,6 +23,9 @@ esp_err_t wifi_apply_hostname(const char *hostname);
 esp_err_t wifi_scan(wifi_ap_record_simple_t *ap_records, uint16_t *ap_count);
 esp_err_t get_wifi_current_rssi(int8_t *rssi);
 bool wifi_is_connected(void);
+/** Tries a network without saving it. 0 when online, else the WIFI_REASON_ code (or -1). */
+int wifi_try(const char * ssid, const char * pass, int timeout_ms);
+bool wifi_trying(void);
 esp_err_t update_mdns_hostname(const char *new_hostname, GlobalState *GLOBAL_STATE);
 
 #endif /* CONNECT_H_ */

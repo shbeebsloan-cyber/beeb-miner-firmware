@@ -26,9 +26,9 @@
 #include "asic_reset.h"
 #include "asic_init.h"
 #include "task_monitor.h"
-#include "filesystem.h"
 #include "input.h"
 #include "log_buffer.h"
+#include "beeb_ble.h"
 
 static GlobalState GLOBAL_STATE;
 
@@ -130,6 +130,7 @@ void app_main(void)
 
     if (!GLOBAL_STATE.SELF_TEST_MODULE.is_active) {
         wifi_init(&GLOBAL_STATE);
+        beeb_ble_start(&GLOBAL_STATE);
     }
 
     esp_err_t system_init_ret = SYSTEM_init_peripherals(&GLOBAL_STATE);
@@ -162,7 +163,7 @@ void app_main(void)
         // Continue anyway, as BAP is not critical for core functionality
     }
 
-    while (!GLOBAL_STATE.SYSTEM_MODULE.is_connected) {
+    while (!GLOBAL_STATE.SYSTEM_MODULE.is_connected || beeb_ble_restarting() || wifi_trying()) {
         vTaskDelay(100 / portTICK_PERIOD_MS);
     }
 

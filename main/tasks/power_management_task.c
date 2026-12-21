@@ -11,6 +11,8 @@
 #include "asic_init.h"
 #include "asic_reset.h"
 #include "driver/uart.h"
+#include "esp_timer.h"
+#include "beeb_guard.h"
 
 #define POLL_RATE 100
 #define MAX_TEMP 90.0
@@ -127,6 +129,11 @@ void POWER_MANAGEMENT_task(void * pvParameters)
     float last_known_asic_frequency = 0.0;
     bool is_paused = false;
 
+    // One-chip boards on a 5 V supply (601, 602): slow down or stop before anything gets hurt.
+    bool guarded = GLOBAL_STATE->DEVICE_CONFIG.family.id == GAMMA && GLOBAL_STATE->DEVICE_CONFIG.TPS546;
+    BeebGuard guard;
+    beeb_guard_init(&guard);
+
     while (1) {
         if (GLOBAL_STATE->SELF_TEST_MODULE.is_finished) {
             ESP_LOGI(TAG, "Stopped");
@@ -142,6 +149,22 @@ void POWER_MANAGEMENT_task(void * pvParameters)
         power_management->chip_temp2_avg = Thermal_get_chip_temp2(GLOBAL_STATE);
 
         power_management->vr_temp = Power_get_vreg_temp(GLOBAL_STATE);
+        if (guarded && !sys_module->hardware_fault) {
+            BeebGuardReadings now = {
+                .running = GLOBAL_STATE->ASIC_initalized && !is_paused,
+                .input_mv = power_management->voltage, .output_ma = power_management->current, .power_w = power_management->power,
+                .vr_c = power_management->vr_temp, .chip_c = power_management->chip_temp_avg, .fan_rpm = power_management->fan_rpm };
+            BeebGuardAction action = beeb_guard_check(&guard, &now, nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY), esp_timer_get_time() / 1000);
+            if (action == BEEB_GUARD_STOP) {
+                ESP_LOGE(TAG, "STOPPED: %s (%.2f V in, %.1f A, %.1f W, VR %.0f C, chip %.0f C, fan %d rpm)", guard.reason,
+                         now.input_mv / 1000, now.output_ma / 1000, now.power_w, now.vr_c, now.chip_c, now.fan_rpm);
+                sys_module->hardware_fault = true; // power off until someone restarts it
+                strlcpy(sys_module->hardware_fault_msg, guard.reason, sizeof(sys_module->hardware_fault_msg));
+            } else if (action != BEEB_GUARD_OK) {
+                ESP_LOGW(TAG, "Clock limit now %.0f MHz: %s", guard.cap_mhz, guard.reason);
+            }
+        }
+
         // User pause, hardware fault, or all pools unreachable
         bool wants_stop = sys_module->mining_paused || sys_module->hardware_fault || sys_module->pools_unavailable;
         if (wants_stop && !is_paused) {
@@ -233,6 +256,7 @@ void POWER_MANAGEMENT_task(void * pvParameters)
         float asic_frequency = GLOBAL_STATE->SELF_TEST_MODULE.is_active
                                  ? GLOBAL_STATE-> DEVICE_CONFIG.family.asic.default_frequency_mhz
                                  : nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY);
+        if (guarded && asic_frequency > guard.cap_mhz) asic_frequency = guard.cap_mhz;
 
         if (core_voltage != last_core_voltage) {
             ESP_LOGI(TAG, "setting new vcore voltage to %umV", core_voltage);

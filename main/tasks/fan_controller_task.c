@@ -95,6 +95,9 @@ void FAN_CONTROLLER_task(void * pvParameters)
                         raw_temp = power_management->chip_temp_avg;
                     }
                     
+                    // The regulator runs hotter than the chip: 78 C there counts like 60 C on the chip.
+                    if (power_management->vr_temp - 18 > raw_temp) raw_temp = power_management->vr_temp - 18;
+
                     // Simple EMA filter to reduce jitter from sensor noise
                     // alpha = 0.2 means 20% new value, 80% old value
                     if (filtered_input < 0) {
